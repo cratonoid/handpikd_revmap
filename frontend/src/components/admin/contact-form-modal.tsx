@@ -6,7 +6,7 @@
 // One form for clients, leads and vendors (components/admin/
 // database-page-client.tsx): name and phone are required, email is
 // optional, and vendors get three more optional fields — type, description
-// and location, while leads get an optional contact person and role. A
+// and location, plus a list of other people at the company, while leads get an optional contact person and role. A
 // lead's Status and SD Status are set per campaign, in the campaign's table,
 // not here. "add" mode starts blank; "edit" mode is pre-filled from the
 // row. A campaign's page uses it too; a lead added there is a Database lead
@@ -23,6 +23,7 @@ import {
   type ContactFields,
   type ContactType,
   type LeadSource,
+  type VendorPerson,
 } from "@/lib/database-contacts";
 import styles from "@/styles/dashboard.module.css";
 
@@ -33,10 +34,13 @@ const EMPTY_FIELDS: ContactFields = {
   vendorType: "",
   description: "",
   location: "",
+  vendorContacts: [],
   contactPerson: "",
   contactRole: "",
   source: "",
 };
+
+const EMPTY_PERSON: VendorPerson = { name: "", role: "", phone: "", email: "" };
 
 // Loose on purpose: only catches obvious typos. The backend applies the same
 // check (routes/database_contacts.py, _clean_email).
@@ -71,6 +75,7 @@ export function ContactFormModal({
           vendorType: initialContact.vendorType,
           description: initialContact.description,
           location: initialContact.location,
+          vendorContacts: initialContact.vendorContacts,
           contactPerson: initialContact.contactPerson,
           contactRole: initialContact.contactRole,
           source: initialContact.source,
@@ -80,8 +85,26 @@ export function ContactFormModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function setField(key: keyof ContactFields, value: string) {
+  function setField(key: Exclude<keyof ContactFields, "vendorContacts">, value: string) {
     setFields((current) => ({ ...current, [key]: value }));
+  }
+
+  function setPerson(index: number, key: keyof VendorPerson, value: string) {
+    setFields((current) => ({
+      ...current,
+      vendorContacts: current.vendorContacts.map((person, i) => (i === index ? { ...person, [key]: value } : person)),
+    }));
+  }
+
+  function addPerson() {
+    setFields((current) => ({ ...current, vendorContacts: [...current.vendorContacts, EMPTY_PERSON] }));
+  }
+
+  function removePerson(index: number) {
+    setFields((current) => ({
+      ...current,
+      vendorContacts: current.vendorContacts.filter((_, i) => i !== index),
+    }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -93,6 +116,17 @@ export function ContactFormModal({
       vendorType: isVendor ? fields.vendorType.trim() : "",
       description: isVendor ? fields.description.trim() : "",
       location: isVendor ? fields.location.trim() : "",
+      // Rows left completely blank are dropped.
+      vendorContacts: isVendor
+        ? fields.vendorContacts
+            .map((person) => ({
+              name: person.name.trim(),
+              role: person.role.trim(),
+              phone: person.phone.trim(),
+              email: person.email.trim(),
+            }))
+            .filter((person) => person.name || person.role || person.phone || person.email)
+        : [],
       contactPerson: isLead ? fields.contactPerson.trim() : "",
       contactRole: isLead ? fields.contactRole.trim() : "",
       source: isLead ? fields.source : "",
@@ -111,6 +145,15 @@ export function ContactFormModal({
     }
     if (trimmed.email && !EMAIL_PATTERN.test(trimmed.email)) {
       setError("That email address doesn't look right.");
+      return;
+    }
+    if (trimmed.vendorContacts.some((person) => !person.name)) {
+      setError("Give each extra contact a name.");
+      return;
+    }
+    const badEmail = trimmed.vendorContacts.find((person) => person.email && !EMAIL_PATTERN.test(person.email));
+    if (badEmail) {
+      setError(`${badEmail.name}'s email address doesn't look right.`);
       return;
     }
 
@@ -285,6 +328,65 @@ export function ContactFormModal({
                     className={styles.formTextarea}
                     disabled={saving}
                   />
+                </div>
+                <div className={styles.formGridFullSpan}>
+                  <span className={styles.formLabel}>Other contacts</span>
+                  {fields.vendorContacts.length === 0 && (
+                    <p className={styles.vendorPersonHint}>The phone and email above are the main contact.</p>
+                  )}
+                  {fields.vendorContacts.map((person, index) => (
+                    <div key={index} className={styles.vendorPersonRow}>
+                      <input
+                        type="text"
+                        aria-label={`Contact ${index + 1} name`}
+                        placeholder="Name"
+                        value={person.name}
+                        onChange={(event) => setPerson(index, "name", event.target.value)}
+                        className={styles.formInput}
+                        disabled={saving}
+                      />
+                      <input
+                        type="text"
+                        aria-label={`Contact ${index + 1} role`}
+                        placeholder="Role"
+                        value={person.role}
+                        onChange={(event) => setPerson(index, "role", event.target.value)}
+                        className={styles.formInput}
+                        disabled={saving}
+                      />
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        aria-label={`Contact ${index + 1} phone`}
+                        placeholder="Phone"
+                        value={person.phone}
+                        onChange={(event) => setPerson(index, "phone", event.target.value)}
+                        className={styles.formInput}
+                        disabled={saving}
+                      />
+                      <input
+                        type="email"
+                        aria-label={`Contact ${index + 1} email`}
+                        placeholder="Email"
+                        value={person.email}
+                        onChange={(event) => setPerson(index, "email", event.target.value)}
+                        className={styles.formInput}
+                        disabled={saving}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removePerson(index)}
+                        aria-label={`Remove contact ${index + 1}`}
+                        className={styles.modalCloseButton}
+                        disabled={saving}
+                      >
+                        <XMarkIcon className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                  <Button type="button" variant="tertiary" onClick={addPerson} disabled={saving}>
+                    + Add contact
+                  </Button>
                 </div>
               </>
             )}

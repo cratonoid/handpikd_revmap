@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.models.database_contact import ContactType, LeadSource, LeadStatus, OutreachChannel, SdStatus
+from app.models.database_contact import ContactType, VendorPerson, LeadSource, LeadStatus, OutreachChannel, SdStatus
 
 
 class ContactItem(BaseModel):
@@ -17,6 +17,8 @@ class ContactItem(BaseModel):
     vendor_type: str | None
     description: str | None
     location: str | None
+    # Vendor-only; [] on client and lead rows.
+    vendor_contacts: list[VendorPerson] = []
     contact_person: str | None
     contact_role: str | None = None
     lead_status: LeadStatus | None
@@ -45,6 +47,8 @@ class AddContactRequest(BaseModel):
     vendor_type: str | None = None
     description: str | None = None
     location: str | None = None
+    # Vendor-only. On update, the full list (not a delta); [] removes them all.
+    vendor_contacts: list[VendorPerson] | None = None
     contact_person: str | None = None
     contact_role: str | None = None
     lead_status: LeadStatus | None = None
@@ -69,6 +73,8 @@ class UpdateContactRequest(BaseModel):
     vendor_type: str | None = None
     description: str | None = None
     location: str | None = None
+    # Vendor-only. On update, the full list (not a delta); [] removes them all.
+    vendor_contacts: list[VendorPerson] | None = None
     contact_person: str | None = None
     contact_role: str | None = None
     lead_status: LeadStatus | None = None

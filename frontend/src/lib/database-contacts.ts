@@ -81,6 +81,15 @@ export function matchesChannelFilters(filters: ChannelFilterChoice[], channels: 
   return filters.length === 0 || filters.some((filter) => matchesChannelFilter(filter, channels));
 }
 
+// One more person at a vendor company, beyond the row's own phone and email
+// (its main contact). Only the name is required.
+export type VendorPerson = {
+  name: string;
+  role: string;
+  phone: string;
+  email: string;
+};
+
 export type Contact = {
   id: number;
   type: ContactType;
@@ -90,6 +99,8 @@ export type Contact = {
   vendorType: string;
   description: string;
   location: string;
+  // Vendor-only: other people at the same company; [] on client and lead rows.
+  vendorContacts: VendorPerson[];
   // Lead-only; "" on client and vendor rows.
   contactPerson: string;
   // Lead-only: the contact person's role ("Marketing Head"); "" if not given.
@@ -118,6 +129,7 @@ export type ContactFields = {
   vendorType: string;
   description: string;
   location: string;
+  vendorContacts: VendorPerson[];
   contactPerson: string;
   contactRole: string;
   // Lead-only; "" leaves it unset.
@@ -134,6 +146,7 @@ type ContactItemResponse = {
   vendor_type: string | null;
   description: string | null;
   location: string | null;
+  vendor_contacts?: { name: string; role: string | null; phone: string | null; email: string | null }[];
   contact_person: string | null;
   contact_role?: string | null;
   source?: LeadSource | null;
@@ -155,6 +168,12 @@ function toContact(item: ContactItemResponse): Contact {
     vendorType: item.vendor_type ?? "",
     description: item.description ?? "",
     location: item.location ?? "",
+    vendorContacts: (item.vendor_contacts ?? []).map((person) => ({
+      name: person.name,
+      role: person.role ?? "",
+      phone: person.phone ?? "",
+      email: person.email ?? "",
+    })),
     contactPerson: item.contact_person ?? "",
     contactRole: item.contact_role ?? "",
     source: item.source ?? "",
@@ -176,6 +195,7 @@ function toRequestFields(fields: ContactFields) {
     vendor_type: fields.vendorType,
     description: fields.description,
     location: fields.location,
+    vendor_contacts: fields.vendorContacts,
     contact_person: fields.contactPerson,
     contact_role: fields.contactRole,
     source: fields.source || null,

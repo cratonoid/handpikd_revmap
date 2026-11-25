@@ -33,6 +33,7 @@ from app.models import (
     SdStatus,
     Section,
     User,
+    VendorPerson,
 )
 from app.schemas.database_contacts import (
     AddContactRequest,
@@ -60,6 +61,7 @@ def _to_item(contact: DatabaseContact, warm: bool = False) -> ContactItem:
         vendor_type=contact.vendor_type,
         description=contact.description,
         location=contact.location,
+        vendor_contacts=contact.vendor_contacts if contact.contact_type == ContactType.vendor else [],
         contact_person=contact.contact_person,
         contact_role=contact.contact_role if contact.contact_type == ContactType.lead else None,
         lead_status=(contact.lead_status or LeadStatus.new) if contact.contact_type == ContactType.lead else None,
@@ -106,6 +108,29 @@ def _forbidden(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
 
+MAX_VENDOR_CONTACTS = 50
+
+
+def _clean_vendor_contacts(people: list[VendorPerson] | None) -> list[VendorPerson]:
+    # Rows left entirely blank in the form are dropped; one with details but
+    # no name is a mistake worth flagging.
+    cleaned = []
+    for person in people or []:
+        role, phone = _optional(person.role), _optional(person.phone)
+        email = _clean_email(person.email)
+        name = _optional(person.name)
+        if name is None:
+            if role or phone or email:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="each vendor contact needs a name")
+            continue
+        cleaned.append(VendorPerson(name=name, role=role, phone=phone, email=email))
+    if len(cleaned) > MAX_VENDOR_CONTACTS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"a vendor can have at most {MAX_VENDOR_CONTACTS} contacts"
+        )
+    return cleaned
+
+
 def _clean_email(value: str | None) -> str | None:
     email = _optional(value)
     if email is not None and ("@" not in email or " " in email):
@@ -147,6 +172,7 @@ async def add_contact(
         vendor_type=_optional(payload.vendor_type) if is_vendor else None,
         description=_optional(payload.description) if is_vendor else None,
         location=_optional(payload.location) if is_vendor else None,
+        vendor_contacts=_clean_vendor_contacts(payload.vendor_contacts) if is_vendor else [],
         contact_person=_optional(payload.contact_person) if is_lead else None,
         contact_role=_optional(payload.contact_role) if is_lead else None,
         lead_status=(payload.lead_status or LeadStatus.new) if is_lead else None,
@@ -203,6 +229,9 @@ async def update_contact(
             if value is not None:
                 setattr(contact, field, _optional(value))
                 changed = True
+        if payload.vendor_contacts is not None:
+            contact.vendor_contacts = _clean_vendor_contacts(payload.vendor_contacts)
+            changed = True
     if contact.contact_type == ContactType.lead:
         if payload.contact_person is not None:
             contact.contact_person = _optional(payload.contact_person)

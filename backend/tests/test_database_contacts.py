@@ -4,7 +4,8 @@
 import pytest
 from fastapi import HTTPException
 
-from app.api.routes.database_contacts import _clean_email, _optional, _required
+from app.api.routes.database_contacts import _clean_email, _clean_vendor_contacts, _optional, _required
+from app.models.database_contact import VendorPerson
 
 
 def test_required_strips_and_rejects_blank():
@@ -33,3 +34,25 @@ def test_email_rejects_obvious_typos(bad):
     with pytest.raises(HTTPException) as caught:
         _clean_email(bad)
     assert caught.value.status_code == 400
+
+
+def test_vendor_contacts_are_trimmed_and_blank_rows_dropped():
+    people = _clean_vendor_contacts(
+        [
+            VendorPerson(name=" Anil ", role=" Accounts ", phone=" 98200 00000 ", email=""),
+            VendorPerson(name="  ", role="", phone=None, email=None),
+        ]
+    )
+    assert people == [VendorPerson(name="Anil", role="Accounts", phone="98200 00000", email=None)]
+    assert _clean_vendor_contacts(None) == []
+
+
+def test_a_vendor_contact_with_details_needs_a_name():
+    with pytest.raises(HTTPException) as caught:
+        _clean_vendor_contacts([VendorPerson(name="", phone="98200 00000")])
+    assert caught.value.detail == "each vendor contact needs a name"
+
+
+def test_a_vendor_contact_email_is_checked():
+    with pytest.raises(HTTPException):
+        _clean_vendor_contacts([VendorPerson(name="Anil", email="anil-at-acme")])

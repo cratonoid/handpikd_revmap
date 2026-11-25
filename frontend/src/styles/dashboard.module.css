@@ -6195,3 +6195,27 @@ select.formInput:disabled {
   font-size: 0.78rem;
   color: color-mix(in srgb, var(--color-ink) 65%, transparent);
 }
+
+/* Database → Vendors: the "Other contacts" rows in the add/edit form. */
+.vendorPersonRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.vendorPersonHint {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-ink);
+  opacity: 0.7;
+}
+
+@media (max-width: 640px) {
+  .vendorPersonRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+}

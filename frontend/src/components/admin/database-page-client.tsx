@@ -130,6 +130,7 @@ export function DatabasePageClient() {
         contact.vendorType,
         contact.description,
         contact.location,
+        ...contact.vendorContacts.flatMap((person) => [person.name, person.role, person.phone, person.email]),
       ]),
     );
 
@@ -390,6 +391,17 @@ export function DatabasePageClient() {
                 <td className={styles.tableCell}>{index + 1}</td>
                 <td className={`${styles.tableCell} ${styles.tableCellPrimary} ${styles.databaseCellClip}`} title={contact.name}>
                   {contact.name}
+                  {contact.vendorContacts.length > 0 && (
+                    <span
+                      className={emailStyles.contactRole}
+                      title={contact.vendorContacts
+                        .map((person) => [person.name, person.role, person.phone, person.email].filter(Boolean).join(" · "))
+                        .join("\n")}
+                    >
+                      {" "}
+                      · +{contact.vendorContacts.length} contact{contact.vendorContacts.length === 1 ? "" : "s"}
+                    </span>
+                  )}
                   {contact.emailBounceReason && (
                     <span className={emailStyles.bouncedBadge} title={`Email bounced: ${contact.emailBounceReason}`}>
                       Bounced

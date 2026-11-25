@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from enum import Enum
 
 from beanie import Document
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 
 class ContactType(str, Enum):
@@ -48,6 +48,15 @@ class OutreachChannel(str, Enum):
     mail = "mail"
 
 
+class VendorPerson(BaseModel):
+    # One more person to talk to at a vendor company, beyond the row's own
+    # phone and email (its main contact). Only `name` is required.
+    name: str
+    role: str | None = None
+    phone: str | None = None
+    email: str | None = None
+
+
 class DatabaseContact(Document):
     id: int
     contact_type: ContactType
@@ -60,6 +69,9 @@ class DatabaseContact(Document):
     vendor_type: str | None = None
     description: str | None = None
     location: str | None = None
+    # Vendor-only: other people at the same company. Empty on client and
+    # lead rows, and on vendors saved before this existed.
+    vendor_contacts: list[VendorPerson] = []
     # Lead-only, like lead_status: the person to talk to at the company in
     # `name`. Optional.
     contact_person: str | None = None

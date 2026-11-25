@@ -22,6 +22,7 @@ from app.models.database_contact import (
     LeadStatus,
     OutreachChannel,
     SdStatus,
+    VendorPerson,
 )
 from app.models.database_contact_id_counter import DatabaseContactIdCounter
 from app.models.email_attachment import EmailAttachment
@@ -155,6 +156,7 @@ __all__ = [
     "OutreachChannel",
     "DatabaseContact",
     "DatabaseContactIdCounter",
+    "VendorPerson",
     "EmailAttachment",
     "EmailAttachmentIdCounter",
     "EmailAudience",
