@@ -45,5 +45,17 @@ export PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.local/node/bin:$PATH"
 RC
 install -m 644 "$SETUP/CLAUDE.md" .claude/CLAUDE.md
 
+# Business context the bot saves from Telegram (see CLAUDE.md). Private and
+# kept out of the public repo: a local git repo with no remote, so every
+# change can be undone. Never overwritten once it exists.
+if [ ! -d business-context/.git ]; then
+  mkdir -p business-context
+  [ -f business-context/INDEX.md ] || install -m 644 "$SETUP/business-context-INDEX.md" business-context/INDEX.md
+  git -C business-context init -q
+  git -C business-context add -A
+  git -C business-context commit -q -m "Start business context"
+fi
+chmod 700 business-context
+
 echo "versions: node $(node -v), bun $(bun -v), uv $(uv --version | cut -d' ' -f2), claude $(claude --version 2>/dev/null | head -1)"
 echo "PUBLIC DEPLOY KEY:"; cat .ssh/handpikd_deploy.pub
