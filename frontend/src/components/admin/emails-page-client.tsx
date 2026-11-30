@@ -3,9 +3,10 @@
 // ---------------------------------------------------------------------------
 // <EmailsPageClient> — the interactive half of /admin/emails
 // ---------------------------------------------------------------------------
-// Three tabs: Templates (reusable emails, each for leads or clients), Sent
-// (every send made from the app, with each recipient's result) and
-// Signature (appended to every email). Emails themselves are written and
+// Tabs: Templates (reusable emails, each for leads or clients), Sent
+// (every send made from the app, with each recipient's result), Signature
+// (appended to every email) and, for the built-in Administrator role only,
+// Payslips (components/admin/payslips-tab.tsx). Emails themselves are written and
 // sent from the Leads and Clients tabs of /admin/database, where the
 // recipients are picked. Backed by lib/emails.ts.
 //
@@ -14,8 +15,10 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/button";
 import { EmailTemplateModal } from "@/components/admin/email-template-modal";
+import { PayslipsTab } from "@/components/admin/payslips-tab";
 import { isHtmlEmpty, RichTextEditor } from "@/components/admin/rich-text-editor";
 import { matchesSearch, TableSearchInput } from "@/components/admin/table-search-input";
+import { fetchMyAccess } from "@/lib/access";
 import {
   AUDIENCE_LABELS,
   checkBounces,
@@ -39,7 +42,7 @@ import { formatDate, formatDateTime } from "@/lib/format-date";
 import dashboardStyles from "@/styles/dashboard.module.css";
 import styles from "@/styles/emails.module.css";
 
-type Tab = "templates" | "sent" | "signature";
+type Tab = "templates" | "sent" | "signature" | "payslips";
 type LoadState = "loading" | "loaded" | "error";
 type ModalState = { mode: "add" } | { mode: "edit"; template: EmailTemplate } | null;
 
@@ -48,6 +51,10 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "sent", label: "Sent" },
   { key: "signature", label: "Signature" },
 ];
+
+// Shown only to the built-in Administrator role; the backend enforces it
+// (require_administrator in routes/payslips.py).
+const PAYSLIPS_TAB: { key: Tab; label: string } = { key: "payslips", label: "Payslips" };
 
 // Backend timestamps are naive UTC; the "Z" makes formatDateTime treat them
 // as the instant they are and show it in Indian time.
@@ -60,12 +67,27 @@ export function EmailsPageClient() {
   const [status, setStatus] = useState<EmailStatus | null>(null);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [isAdministrator, setIsAdministrator] = useState(false);
 
   useEffect(() => {
     fetchEmailStatus()
       .then(setStatus)
       .catch(() => setStatus(null));
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchMyAccess()
+      .then((access) => {
+        if (!cancelled) setIsAdministrator(access.sections === null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const tabs = isAdministrator ? [...TABS, PAYSLIPS_TAB] : TABS;
 
   async function handleTest() {
     setTesting(true);
@@ -119,7 +141,7 @@ export function EmailsPageClient() {
 
       <div className={dashboardStyles.filterToggleRow}>
         <div className={dashboardStyles.viewToggle} role="tablist" aria-label="Emails section">
-          {TABS.map((option) => (
+          {tabs.map((option) => (
             <button
               key={option.key}
               type="button"
@@ -137,6 +159,7 @@ export function EmailsPageClient() {
       {tab === "templates" && <TemplatesTab />}
       {tab === "sent" && <SentTab />}
       {tab === "signature" && <SignatureTab />}
+      {tab === "payslips" && isAdministrator && <PayslipsTab />}
     </>
   );
 }

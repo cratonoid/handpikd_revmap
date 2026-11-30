@@ -824,3 +824,169 @@
 .contactRole {
   color: color-mix(in srgb, var(--color-ink) 72%, transparent);
 }
+
+/* --- Payslips tab (Administrator only) ---------------------------------- */
+
+/* Form on the left, PDF preview on the right; stacked on narrow screens. */
+.payslipLayout {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+
+@media (min-width: 1200px) {
+  .payslipLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.payslipForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.payslipSection {
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background-color: var(--color-white);
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.payslipSectionHeading {
+  margin: 0 0 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-charcoal);
+}
+
+.payslipLinesGrid {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 720px) {
+  .payslipLinesGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.payslipLines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.payslipLineRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.payslipAmountInput {
+  text-align: right;
+}
+
+.payslipRemoveLine {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-cream);
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--color-charcoal);
+  cursor: pointer;
+}
+
+.payslipRemoveLine:hover {
+  border-color: var(--color-red);
+  color: var(--color-red);
+}
+
+.payslipLinesFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.payslipNet {
+  margin-top: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 0.5rem;
+  background-color: var(--color-charcoal);
+  color: var(--color-white);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.payslipNet strong {
+  font-size: 1.25rem;
+  letter-spacing: 0;
+}
+
+.payslipResetMessage {
+  margin-top: 0.5rem;
+}
+
+.payslipCheckboxSpaced {
+  margin-top: 0.75rem;
+}
+
+.payslipActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+/* Kept in view while the long form scrolls past. */
+.payslipPreview {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+
+.payslipPreviewFrame {
+  display: block;
+  width: 100%;
+  height: min(85vh, 60rem);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background-color: var(--color-white);
+}
+
+.payslipPreviewEmpty {
+  display: flex;
+  min-height: 20rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--color-border);
+  border-radius: 0.75rem;
+  padding: 2rem;
+  text-align: center;
+  color: color-mix(in srgb, var(--color-ink) 72%, transparent);
+}
+
+.payslipStale {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-status-processing);
+}

@@ -294,3 +294,24 @@ def start_send(send_id: int, signature: Signature | None, attachments: list[Outg
     task = asyncio.create_task(_run_send(send_id, signature, attachments))
     _running_tasks.add(task)
     task.add_done_callback(_running_tasks.discard)
+
+
+def send_one(message: EmailMessage) -> bool:
+    """Sends a single message right away and files it in Sent.
+
+    Blocking: call it through asyncio.to_thread. Raises if Titan refuses the
+    message; returns whether the Sent-folder copy was saved (best effort,
+    as in _run_send). For one-off sends such as a payslip
+    (routes/payslips.py), which need no EmailSend row or progress polling.
+    """
+    mailbox = _Mailbox()
+    try:
+        mailbox.send(message)
+        try:
+            mailbox.save_to_sent(message)
+        except Exception:  # noqa: BLE001 — the recipient got it either way
+            logger.warning("couldn't file a one-off email in the Sent folder", exc_info=True)
+            return False
+        return True
+    finally:
+        mailbox.close()

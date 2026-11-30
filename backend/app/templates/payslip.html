@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Payslip {{ period_label }}</title>
+<style>
+  :root {
+    --hp-yellow: #f4c430;
+    --hp-navy: #16294f;
+    --hp-ink: #1a1a1a;
+    --hp-line: #d5dbe5;
+    --hp-tint: #eef1f6;
+  }
+
+  /* The letterhead, page frame and corner accents are copied from
+     letter.html (which shares them with quotation.html) so a payslip
+     carries the same letterhead. Change them there, change them here. See
+     letter.html for why the page margins live in .page-frame rather than
+     in Chromium's print margins. */
+
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Helvetica", "Arial", sans-serif;
+    font-size: 9pt;
+    color: var(--hp-ink);
+    margin: 0;
+  }
+  table { border-collapse: collapse; width: 100%; }
+  p { margin: 0; }
+
+  .page-frame > thead > tr > td { height: 16mm; }
+  .page-frame > tfoot > tr > td { height: 18mm; }
+  .page-frame > tbody > tr > td { padding: 0 16mm; vertical-align: top; }
+
+  .corner-accent { position: fixed; width: 18mm; height: 18mm; z-index: -1; }
+  .corner-accent.top-right { top: 0; right: 0; }
+  .corner-accent.top-right .tri-black {
+    position: absolute; inset: 0; background: var(--hp-ink);
+    clip-path: polygon(100% 0, 0 0, 100% 100%);
+  }
+  .corner-accent.top-right .tri-yellow {
+    position: absolute; top: 0; right: 0; width: 68%; height: 68%; background: var(--hp-yellow);
+    clip-path: polygon(100% 0, 0 0, 100% 100%);
+  }
+  .corner-accent.bottom-left { bottom: 0; left: 0; }
+  .corner-accent.bottom-left .tri-black {
+    position: absolute; inset: 0; background: var(--hp-ink);
+    clip-path: polygon(0 100%, 0 0, 100% 100%);
+  }
+  .corner-accent.bottom-left .tri-yellow {
+    position: absolute; bottom: 0; left: 0; width: 68%; height: 68%; background: var(--hp-yellow);
+    clip-path: polygon(0 100%, 0 0, 100% 100%);
+  }
+
+  .letterhead { display: flex; justify-content: space-between; align-items: flex-start; }
+  .logo-block { display: flex; align-items: center; gap: 3mm; }
+  .logo-block img { height: 16mm; width: auto; }
+  .contact-block { text-align: right; font-size: 8pt; color: var(--hp-navy); padding-right: 5mm; }
+  .contact-block p { margin: 1px 0; }
+  .letterhead-rule {
+    margin-top: 4mm;
+    border-top: 1.2pt solid var(--hp-navy);
+    padding-top: 1.5mm;
+    font-size: 7.5pt;
+    color: #555;
+    text-align: center;
+  }
+
+  /* --- The payslip itself ------------------------------------------------ */
+
+  .slip { font-size: 9.5pt; }
+
+  .title { margin-top: 7mm; text-align: center; }
+  .title h1 {
+    margin: 0;
+    font-size: 15pt;
+    letter-spacing: 2px;
+    color: var(--hp-navy);
+  }
+  .title .month { margin-top: 1mm; font-size: 10.5pt; font-weight: bold; }
+  .title .range { margin-top: 0.5mm; font-size: 8.5pt; color: #666; }
+
+  .section-heading {
+    margin: 6mm 0 2mm;
+    font-size: 8.5pt;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--hp-navy);
+  }
+
+  .details td {
+    border: 0.6pt solid var(--hp-line);
+    padding: 2.2mm 3mm;
+    vertical-align: top;
+  }
+  .details .label { width: 19%; background: var(--hp-tint); font-weight: bold; color: var(--hp-navy); }
+  .details .value { width: 31%; }
+
+  .pay th {
+    background: var(--hp-navy);
+    color: #fff;
+    font-size: 8.5pt;
+    text-align: left;
+    padding: 2.4mm 3mm;
+    border: 0.6pt solid var(--hp-navy);
+  }
+  .pay td { border: 0.6pt solid var(--hp-line); padding: 2.2mm 3mm; }
+  .pay .amount { text-align: right; width: 17%; white-space: nowrap; }
+  .pay .component { width: 33%; }
+  .pay tr.total td { background: var(--hp-tint); font-weight: bold; }
+
+  .net {
+    margin-top: 5mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--hp-navy);
+    color: #fff;
+    padding: 4mm 5mm;
+    border-left: 2.5mm solid var(--hp-yellow);
+    break-inside: avoid;
+  }
+  .net .label { font-size: 9.5pt; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
+  .net .figure { font-size: 16pt; font-weight: bold; }
+  .net .currency { font-size: 9pt; font-weight: normal; margin-right: 1.5mm; opacity: 0.85; }
+  .words { margin-top: 2mm; font-size: 9pt; }
+  .words b { color: var(--hp-navy); }
+
+  .meta { margin-top: 5mm; display: flex; border: 0.6pt solid var(--hp-line); background: var(--hp-tint); }
+  .meta > div { flex: 1; padding: 2.5mm 3mm; }
+  .meta > div + div { border-left: 0.6pt solid var(--hp-line); }
+  .meta .label { font-weight: bold; color: var(--hp-navy); font-size: 8.5pt; }
+
+  .note { margin-top: 4mm; font-size: 8.5pt; color: #444; }
+  .note b { color: var(--hp-navy); }
+
+  .signoff {
+    margin-top: 10mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    break-inside: avoid;
+  }
+  .signoff .box { width: 62mm; text-align: center; }
+  .signoff .space { height: 16mm; display: flex; align-items: flex-end; justify-content: center; }
+  .signoff .space img { max-height: 16mm; max-width: 50mm; }
+  .signoff .rule { border-top: 0.8pt solid #888; padding-top: 1.5mm; }
+  .signoff .for-company { font-weight: bold; color: var(--hp-navy); }
+  .signoff .muted { color: #666; font-size: 8.5pt; }
+
+  .generated { margin-top: 8mm; text-align: center; font-size: 7.5pt; color: #888; }
+</style>
+</head>
+<body>
+
+  <div class="corner-accent top-right">
+    <div class="tri-black"></div>
+    <div class="tri-yellow"></div>
+  </div>
+  <div class="corner-accent bottom-left">
+    <div class="tri-black"></div>
+    <div class="tri-yellow"></div>
+  </div>
+
+  <table class="page-frame">
+  <thead><tr><td></td></tr></thead>
+  <tfoot><tr><td></td></tr></tfoot>
+  <tbody><tr><td>
+
+  <div class="letterhead">
+    <div class="logo-block">
+      {% if logo_data_uri %}
+      <img src="{{ logo_data_uri }}" alt="{{ company_name }}" />
+      {% else %}
+      <span style="font-size: 16pt; font-weight: bold; color: var(--hp-navy);">{{ company_name }}</span>
+      {% endif %}
+    </div>
+    <div class="contact-block">
+      <p><b>{{ personal.name }}</b></p>
+      <p>{{ personal.phone }}</p>
+      <p>{{ personal.email }}</p>
+      <p>{{ personal.website }}</p>
+    </div>
+  </div>
+  <div class="letterhead-rule">
+    {{ personal.address }}{% if personal.gstin %} &nbsp;|&nbsp; GSTIN: {{ personal.gstin }}{% endif %}
+  </div>
+
+  <div class="slip">
+    <div class="title">
+      <h1>PAYSLIP</h1>
+      <p class="month">{{ period_label }}</p>
+      <p class="range">Pay period: {{ period_range }}</p>
+    </div>
+
+    <p class="section-heading">Employee details</p>
+    <table class="details">
+      {% for row in detail_rows %}
+      <tr>
+        {% for label, value in row %}
+        <td class="label">{{ label }}</td>
+        <td class="value">{{ value }}</td>
+        {% endfor %}
+        {% if row | length == 1 %}<td class="label"></td><td class="value"></td>{% endif %}
+      </tr>
+      {% endfor %}
+    </table>
+
+    <p class="section-heading">Earnings &amp; deductions</p>
+    <table class="pay">
+      <thead>
+        <tr>
+          <th class="component">Earnings</th>
+          <th class="amount">Amount (INR)</th>
+          <th class="component">Deductions</th>
+          <th class="amount">Amount (INR)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in pay_rows %}
+        <tr>
+          <td class="component">{{ row.earning_label }}</td>
+          <td class="amount">{{ row.earning_amount }}</td>
+          <td class="component">{{ row.deduction_label }}</td>
+          <td class="amount">{{ row.deduction_amount }}</td>
+        </tr>
+        {% endfor %}
+        <tr class="total">
+          <td class="component">Gross Earnings</td>
+          <td class="amount">{{ gross }}</td>
+          <td class="component">Total Deductions</td>
+          <td class="amount">{{ total_deductions }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="net">
+      <span class="label">Net salary payable</span>
+      <span class="figure"><span class="currency">INR</span>{{ net }}</span>
+    </div>
+    <p class="words"><b>Amount in words:</b> {{ net_in_words }}</p>
+
+    {% if pay_date or payment_mode %}
+    <div class="meta">
+      {% if pay_date %}<div><p class="label">Payment date</p><p>{{ pay_date }}</p></div>{% endif %}
+      {% if payment_mode %}<div><p class="label">Payment mode</p><p>{{ payment_mode }}</p></div>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if note_lines %}
+    <p class="note"><b>Note:</b> {% for line in note_lines %}{{ line }}{% if not loop.last %}<br />{% endif %}{% endfor %}</p>
+    {% endif %}
+
+    <div class="signoff">
+      <div class="box">
+        <div class="space"></div>
+        <p class="rule muted">Employee acknowledgement</p>
+      </div>
+      <div class="box">
+        <p class="for-company">For {{ company_name }}</p>
+        <div class="space">
+          {% if signature_data_uri %}<img src="{{ signature_data_uri }}" alt="" />{% endif %}
+        </div>
+        <p class="rule">{% if signatory_name %}<b>{{ signatory_name }}</b><br />{% endif %}<span class="muted">{{ signatory_designation or "Authorised Signatory" }}</span></p>
+      </div>
+    </div>
+
+    <p class="generated">This is a computer-generated payslip.</p>
+  </div>
+
+  </td></tr></tbody>
+  </table>
+
+</body>
+</html>
