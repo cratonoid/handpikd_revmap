@@ -17,6 +17,7 @@ import { XMarkIcon } from "@/components/icons";
 import { formatDateTime } from "@/lib/format-date";
 import {
   addInquiryStep,
+  deleteInquiry,
   createInquiry,
   fetchAssignableUsers,
   fetchInquiries,
@@ -223,6 +224,10 @@ export function InquiriesPageClient() {
           leads={leads}
           users={users}
           onSaved={upsert}
+          onDeleted={(id) => {
+            setInquiries((previous) => previous.filter((row) => row.id !== id));
+            closeDetail();
+          }}
           onClose={closeDetail}
         />
       )}
@@ -463,12 +468,14 @@ function InquiryDetailModal({
   leads,
   users,
   onSaved,
+  onDeleted,
   onClose,
 }: {
   inquiry: Inquiry;
   leads: InquiryOption[];
   users: InquiryOption[];
   onSaved: (inquiry: Inquiry) => void;
+  onDeleted: (id: number) => void;
   onClose: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -488,6 +495,19 @@ function InquiryDetailModal({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm("Delete this inquiry and its whole timeline? This can't be undone.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteInquiry(inquiry.id);
+      onDeleted(inquiry.id);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
       setBusy(false);
     }
   }
@@ -602,6 +622,9 @@ function InquiryDetailModal({
               </p>
               <Button type="button" variant="tertiary" onClick={() => setEditing(true)}>
                 Edit details / assignee
+              </Button>{" "}
+              <Button type="button" variant="tertiary" onClick={remove} disabled={busy}>
+                Delete inquiry
               </Button>
             </div>
           )}

@@ -71,3 +71,11 @@ class AddInquiryStepRequest(StepFields):
 class InquiryResponse(BaseModel):
     message: str
     inquiry: InquiryItem
+
+
+class DeleteInquiryRequest(BaseModel):
+    inquiry_id: int
+
+
+class DeleteInquiryResponse(BaseModel):
+    message: str

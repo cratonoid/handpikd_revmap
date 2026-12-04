@@ -174,3 +174,14 @@ export function updateInquiry(
 export function addInquiryStep(id: number, fields: StepFields): Promise<Inquiry> {
   return postInquiry("/admin/inquiries/add_step", { inquiry_id: id, ...toStepRequest(fields) });
 }
+
+export async function deleteInquiry(id: number): Promise<void> {
+  const response = await apiFetch("/admin/inquiries/delete_inquiry", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ inquiry_id: id }),
+  });
+  if (!response.ok) {
+    throw new Error(await detailOr(response, "Couldn't delete the inquiry. Please try again."));
+  }
+}

@@ -116,3 +116,24 @@ def test_assigning_to_yourself_sends_no_notification(monkeypatch):
     asyncio.run(inquiries._notify_assignee(inquiry, "Acme", SimpleNamespace(id=4)))
     assert sent[0]["recipient_user_id"] == 3
     assert sent[0]["link"] == "/admin/inquiries?inquiry=1"
+
+
+def test_deleting_an_inquiry_removes_it(monkeypatch):
+    deleted = []
+
+    class FakeInquiry:
+        async def delete(self):
+            deleted.append(True)
+
+    async def fake_get(inquiry_id):
+        return FakeInquiry() if inquiry_id == 7 else None
+
+    monkeypatch.setattr(inquiries.Inquiry, "get", fake_get)
+
+    response = asyncio.run(inquiries.delete_inquiry(inquiries.DeleteInquiryRequest(inquiry_id=7), None))
+    assert response.message == "inquiry deleted"
+    assert deleted == [True]
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(inquiries.delete_inquiry(inquiries.DeleteInquiryRequest(inquiry_id=8), None))
+    assert error.value.status_code == 404

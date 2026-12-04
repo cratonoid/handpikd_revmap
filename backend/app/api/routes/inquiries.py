@@ -30,6 +30,8 @@ from app.schemas.inquiries import (
     AddInquiryStepRequest,
     AssignableUser,
     CreateInquiryRequest,
+    DeleteInquiryRequest,
+    DeleteInquiryResponse,
     InquiryItem,
     InquiryResponse,
     InquiryStepItem,
@@ -290,3 +292,15 @@ async def add_step(
 
     (item,) = await _to_items([inquiry])
     return InquiryResponse(message="status added", inquiry=item)
+
+
+@router.post("/delete_inquiry", response_model=DeleteInquiryResponse)
+async def delete_inquiry(
+    payload: DeleteInquiryRequest,
+    _: User | None = Depends(_require_inquiries),
+) -> DeleteInquiryResponse:
+    # Steps live on the inquiry and nothing else points at it, so deleting the
+    # one document removes it completely.
+    inquiry = await _get_inquiry_or_404(payload.inquiry_id)
+    await inquiry.delete()
+    return DeleteInquiryResponse(message="inquiry deleted")
