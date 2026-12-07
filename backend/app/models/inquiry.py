@@ -21,6 +21,12 @@ class InquiryStatus(str, Enum):
     custom = "custom"
 
 
+# What the lead wants: single products or a hamper.
+class InquiryItemType(str, Enum):
+    individual = "individual"
+    hamper = "hamper"
+
+
 class InquiryStep(BaseModel):
     status: InquiryStatus
     custom_label: str | None = None  # Set only when status is custom.
@@ -32,6 +38,9 @@ class InquiryStep(BaseModel):
 class Inquiry(Document):
     id: int
     contact_id: int  # FK -> DatabaseContact.id (a lead)
+    # Required on new inquiries; None on ones raised before these existed.
+    quantity: int | None = None
+    item_type: InquiryItemType | None = None
     details: str
     assigned_user_id: int | None = None  # FK -> User.id (a team account)
     steps: list[InquiryStep] = []

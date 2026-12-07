@@ -18,6 +18,17 @@ export const INQUIRY_STATUS_OPTIONS: { value: InquiryStatus; label: string }[] =
   { value: "custom", label: "Custom…" },
 ];
 
+export type InquiryItemType = "individual" | "hamper";
+
+export const INQUIRY_ITEM_TYPE_OPTIONS: { value: InquiryItemType; label: string }[] = [
+  { value: "individual", label: "Individual item" },
+  { value: "hamper", label: "Hamper" },
+];
+
+export function itemTypeLabel(value: InquiryItemType | null): string {
+  return INQUIRY_ITEM_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? "—";
+}
+
 export type InquiryStep = {
   status: InquiryStatus;
   label: string;
@@ -30,6 +41,9 @@ export type Inquiry = {
   id: number;
   contactId: number;
   leadName: string;
+  // null on inquiries raised before these fields existed.
+  quantity: number | null;
+  itemType: InquiryItemType | null;
   details: string;
   assignedUserId: number | null;
   assignedUserName: string;
@@ -49,6 +63,8 @@ type InquiryItemResponse = {
   inquiry_id: number;
   contact_id: number;
   lead_name: string;
+  quantity: number | null;
+  item_type: InquiryItemType | null;
   details: string;
   assigned_user_id: number | null;
   assigned_user_name: string | null;
@@ -70,6 +86,8 @@ function toInquiry(item: InquiryItemResponse): Inquiry {
     id: item.inquiry_id,
     contactId: item.contact_id,
     leadName: item.lead_name,
+    quantity: item.quantity,
+    itemType: item.item_type,
     details: item.details,
     assignedUserId: item.assigned_user_id,
     assignedUserName: item.assigned_user_name ?? "",
@@ -146,12 +164,16 @@ export async function fetchInquiryLeads(): Promise<InquiryOption[]> {
 
 export function createInquiry(fields: {
   contactId: number;
+  quantity: number;
+  itemType: InquiryItemType;
   details: string;
   assignedUserId: number | null;
   firstStep: StepFields | null;
 }): Promise<Inquiry> {
   return postInquiry("/admin/inquiries/create_inquiry", {
     contact_id: fields.contactId,
+    quantity: fields.quantity,
+    item_type: fields.itemType,
     details: fields.details,
     assigned_user_id: fields.assignedUserId,
     first_step: fields.firstStep ? toStepRequest(fields.firstStep) : null,
@@ -161,11 +183,19 @@ export function createInquiry(fields: {
 // assignedUserId is always sent, so null unassigns.
 export function updateInquiry(
   id: number,
-  fields: { contactId: number; details: string; assignedUserId: number | null },
+  fields: {
+    contactId: number;
+    quantity: number;
+    itemType: InquiryItemType;
+    details: string;
+    assignedUserId: number | null;
+  },
 ): Promise<Inquiry> {
   return postInquiry("/admin/inquiries/update_inquiry", {
     inquiry_id: id,
     contact_id: fields.contactId,
+    quantity: fields.quantity,
+    item_type: fields.itemType,
     details: fields.details,
     assigned_user_id: fields.assignedUserId,
   });

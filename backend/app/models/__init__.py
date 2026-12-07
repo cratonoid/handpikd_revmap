@@ -104,7 +104,7 @@ from app.models.sales_orders import PointsAllocation, SalesOrders
 from app.models.sales_summary import SalesSummary
 from app.models.sales_summary_id_counter import SalesSummaryIdCounter
 from app.models.standard_invoice_no_counter_master import StandardInvoiceNoCounterMaster
-from app.models.inquiry import Inquiry, InquiryStatus, InquiryStep
+from app.models.inquiry import Inquiry, InquiryItemType, InquiryStatus, InquiryStep
 from app.models.inquiry_id_counter import InquiryIdCounter
 from app.models.ticket import Ticket, TicketSide, TicketStatus
 from app.models.work_story import WorkStatus, WorkStory, WorkTask
@@ -244,6 +244,7 @@ __all__ = [
     "StandardInvoiceNoCounterMaster",
     "Inquiry",
     "InquiryIdCounter",
+    "InquiryItemType",
     "InquiryStatus",
     "InquiryStep",
     "Ticket",

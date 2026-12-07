@@ -28,6 +28,9 @@ import {
   type InquiryOption,
   type InquiryStatus,
   type StepFields,
+  INQUIRY_ITEM_TYPE_OPTIONS,
+  itemTypeLabel,
+  type InquiryItemType,
 } from "@/lib/inquiries";
 import styles from "@/styles/dashboard.module.css";
 
@@ -169,6 +172,8 @@ export function InquiriesPageClient() {
             <tr>
               <th className={styles.tableHeadCell}>#</th>
               <th className={styles.tableHeadCell}>Lead</th>
+              <th className={styles.tableHeadCell}>Qty</th>
+              <th className={styles.tableHeadCell}>Item type</th>
               <th className={styles.tableHeadCell}>Details</th>
               <th className={styles.tableHeadCell}>Assigned to</th>
               <th className={styles.tableHeadCell}>Status</th>
@@ -180,6 +185,8 @@ export function InquiriesPageClient() {
               <tr key={row.id} onClick={() => setOpenId(row.id)} className={styles.tableRow}>
                 <td className={`${styles.tableCell} ${styles.tableCellPrimary}`}>#{row.id}</td>
                 <td className={styles.tableCell}>{row.leadName}</td>
+                <td className={styles.tableCell}>{row.quantity ?? "—"}</td>
+                <td className={styles.tableCell}>{itemTypeLabel(row.itemType)}</td>
                 <td className={`${styles.tableCell} ${styles.databaseCellClip}`} title={row.details}>
                   {row.details}
                 </td>
@@ -315,6 +322,74 @@ function toLeadOptions(leads: InquiryOption[]) {
 }
 
 // ---------------------------------------------------------------------------
+// Quantity and item type, shared by the create and edit forms. They come
+// before Details so every inquiry starts with the same two facts.
+// ---------------------------------------------------------------------------
+function QuantityAndTypeInputs({
+  idPrefix,
+  quantity,
+  itemType,
+  onQuantityChange,
+  onItemTypeChange,
+  disabled,
+}: {
+  idPrefix: string;
+  quantity: string;
+  itemType: InquiryItemType | "";
+  onQuantityChange: (value: string) => void;
+  onItemTypeChange: (value: InquiryItemType | "") => void;
+  disabled: boolean;
+}) {
+  return (
+    <>
+      <div>
+        <label htmlFor={`${idPrefix}Quantity`} className={styles.formLabel}>
+          Quantity<span className={styles.requiredMark}>*</span>
+        </label>
+        <input
+          id={`${idPrefix}Quantity`}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          placeholder="e.g. 50"
+          value={quantity}
+          onChange={(event) => onQuantityChange(event.target.value)}
+          className={styles.formInput}
+          disabled={disabled}
+        />
+      </div>
+      <div>
+        <label htmlFor={`${idPrefix}ItemType`} className={styles.formLabel}>
+          Item type<span className={styles.requiredMark}>*</span>
+        </label>
+        <select
+          id={`${idPrefix}ItemType`}
+          value={itemType}
+          onChange={(event) => onItemTypeChange(event.target.value as InquiryItemType | "")}
+          className={styles.formInput}
+          disabled={disabled}
+        >
+          <option value="">Select…</option>
+          {INQUIRY_ITEM_TYPE_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </>
+  );
+}
+
+function quantityAndTypeError(quantity: string, itemType: InquiryItemType | ""): string | null {
+  const value = Number(quantity);
+  if (!quantity.trim() || !Number.isInteger(value) || value < 1) return "Enter a quantity of at least 1.";
+  if (!itemType) return "Pick an item type: individual item or hamper.";
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // New inquiry
 // ---------------------------------------------------------------------------
 function InquiryFormModal({
@@ -329,6 +404,8 @@ function InquiryFormModal({
   onSaved: (inquiry: Inquiry) => void;
 }) {
   const [leadId, setLeadId] = useState<string | null>(null);
+  const [quantity, setQuantity] = useState("");
+  const [itemType, setItemType] = useState<InquiryItemType | "">("");
   const [details, setDetails] = useState("");
   const [assignee, setAssignee] = useState("");
   const [withStatus, setWithStatus] = useState(true);
@@ -339,6 +416,8 @@ function InquiryFormModal({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!leadId) return setError("Pick a lead.");
+    const missing = quantityAndTypeError(quantity, itemType);
+    if (missing || !itemType) return setError(missing);
     if (!details.trim()) return setError("Describe what the inquiry is about.");
     const problem = withStatus ? stepError(step) : null;
     if (problem) return setError(problem);
@@ -349,6 +428,8 @@ function InquiryFormModal({
       onSaved(
         await createInquiry({
           contactId: Number(leadId),
+          quantity: Number(quantity),
+          itemType,
           details: details.trim(),
           assignedUserId: assignee ? Number(assignee) : null,
           firstStep: withStatus ? { ...step, customLabel: step.customLabel.trim(), note: step.note.trim() } : null,
@@ -392,6 +473,14 @@ function InquiryFormModal({
                 onChange={setLeadId}
               />
             </div>
+            <QuantityAndTypeInputs
+              idPrefix="newInquiry"
+              quantity={quantity}
+              itemType={itemType}
+              onQuantityChange={setQuantity}
+              onItemTypeChange={setItemType}
+              disabled={saving}
+            />
             <div className={styles.formGridFullSpan}>
               <label htmlFor="inquiryDetails" className={styles.formLabel}>
                 What is the inquiry about?<span className={styles.requiredMark}>*</span>
@@ -400,7 +489,7 @@ function InquiryFormModal({
                 id="inquiryDetails"
                 rows={4}
                 maxLength={5000}
-                placeholder="e.g. 50 Diwali hampers for employees, budget ₹2,000 each, delivery by 20 Oct"
+                placeholder="e.g. Diwali gifts for employees, budget ₹2,000 each, delivery by 20 Oct"
                 value={details}
                 onChange={(event) => setDetails(event.target.value)}
                 className={styles.formTextarea}
@@ -480,6 +569,8 @@ function InquiryDetailModal({
 }) {
   const [editing, setEditing] = useState(false);
   const [leadId, setLeadId] = useState<string | null>(String(inquiry.contactId));
+  const [quantity, setQuantity] = useState(inquiry.quantity === null ? "" : String(inquiry.quantity));
+  const [itemType, setItemType] = useState<InquiryItemType | "">(inquiry.itemType ?? "");
   const [details, setDetails] = useState(inquiry.details);
   const [assignee, setAssignee] = useState(inquiry.assignedUserId === null ? "" : String(inquiry.assignedUserId));
   const [step, setStep] = useState<StepFields>(EMPTY_STEP);
@@ -514,11 +605,15 @@ function InquiryDetailModal({
 
   function saveEdits() {
     if (!leadId) return setError("Pick a lead.");
+    const missing = quantityAndTypeError(quantity, itemType);
+    if (missing || !itemType) return setError(missing);
     if (!details.trim()) return setError("Describe what the inquiry is about.");
     void run(
       () =>
         updateInquiry(inquiry.id, {
           contactId: Number(leadId),
+          quantity: Number(quantity),
+          itemType,
           details: details.trim(),
           assignedUserId: assignee ? Number(assignee) : null,
         }),
@@ -571,6 +666,14 @@ function InquiryDetailModal({
                   onChange={setLeadId}
                 />
               </div>
+              <QuantityAndTypeInputs
+                idPrefix="editInquiry"
+                quantity={quantity}
+                itemType={itemType}
+                onQuantityChange={setQuantity}
+                onItemTypeChange={setItemType}
+                disabled={busy}
+              />
               <div className={styles.formGridFullSpan}>
                 <label htmlFor="editInquiryDetails" className={styles.formLabel}>
                   Details<span className={styles.requiredMark}>*</span>
@@ -615,13 +718,17 @@ function InquiryDetailModal({
             </div>
           ) : (
             <div>
+              <p className={styles.formHint}>
+                Quantity: <strong>{inquiry.quantity ?? "—"}</strong> · Item type:{" "}
+                <strong>{itemTypeLabel(inquiry.itemType)}</strong>
+              </p>
               <p className={styles.formLabel}>Details</p>
               <p style={{ whiteSpace: "pre-wrap" }}>{inquiry.details}</p>
               <p className={styles.formHint}>
                 Assigned to {inquiry.assignedUserName || "nobody"} · Raised {formatDateTime(utc(inquiry.createdAt))}
               </p>
               <Button type="button" variant="tertiary" onClick={() => setEditing(true)}>
-                Edit details / assignee
+                Edit inquiry
               </Button>{" "}
               <Button type="button" variant="tertiary" onClick={remove} disabled={busy}>
                 Delete inquiry

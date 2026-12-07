@@ -80,6 +80,8 @@ def test_the_latest_step_is_the_current_status(monkeypatch):
     inquiry = SimpleNamespace(
         id=1,
         contact_id=10,
+        quantity=50,
+        item_type="hamper",
         details="50 Diwali hampers",
         assigned_user_id=3,
         steps=[
@@ -93,6 +95,7 @@ def test_the_latest_step_is_the_current_status(monkeypatch):
     (item,) = asyncio.run(inquiries._to_items([inquiry]))
 
     assert item.lead_name == "Acme Corp"
+    assert item.quantity == 50 and item.item_type == "hamper"
     # A user with no name is shown by their email.
     assert item.assigned_user_name == "riya@example.com"
     assert item.current_status == InquiryStatus.custom
@@ -137,3 +140,25 @@ def test_deleting_an_inquiry_removes_it(monkeypatch):
     with pytest.raises(HTTPException) as error:
         asyncio.run(inquiries.delete_inquiry(inquiries.DeleteInquiryRequest(inquiry_id=8), None))
     assert error.value.status_code == 404
+
+
+def test_new_inquiries_need_a_quantity_and_item_type():
+    from pydantic import ValidationError
+
+    from app.schemas.inquiries import CreateInquiryRequest
+
+    request = CreateInquiryRequest(contact_id=1, quantity=50, item_type="hamper", details="Diwali gifts")
+    assert request.quantity == 50 and request.item_type == "hamper"
+    for missing in ({"quantity": 50}, {"item_type": "individual"}):
+        with pytest.raises(ValidationError):
+            CreateInquiryRequest(contact_id=1, details="x", **missing)
+    with pytest.raises(ValidationError):
+        CreateInquiryRequest(contact_id=1, quantity=0, item_type="hamper", details="x")
+
+
+def test_older_inquiries_without_quantity_or_item_type_still_load():
+    from app.models.inquiry import Inquiry
+
+    fields = Inquiry.model_fields
+    assert fields["quantity"].default is None
+    assert fields["item_type"].default is None

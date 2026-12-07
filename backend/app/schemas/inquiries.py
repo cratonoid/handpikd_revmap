@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.models.inquiry import InquiryStatus
+from app.models.inquiry import InquiryItemType, InquiryStatus
 
 
 class InquiryStepItem(BaseModel):
@@ -20,6 +20,9 @@ class InquiryItem(BaseModel):
     inquiry_id: int
     contact_id: int
     lead_name: str
+    # None on inquiries raised before these fields existed.
+    quantity: int | None
+    item_type: InquiryItemType | None
     details: str
     assigned_user_id: int | None
     assigned_user_name: str | None
@@ -50,6 +53,8 @@ class StepFields(BaseModel):
 
 class CreateInquiryRequest(BaseModel):
     contact_id: int
+    quantity: int = Field(ge=1)
+    item_type: InquiryItemType
     details: str = Field(min_length=1)
     assigned_user_id: int | None = None
     # Optional first step, so an inquiry can start as "Requirements received".
@@ -59,6 +64,8 @@ class CreateInquiryRequest(BaseModel):
 class UpdateInquiryRequest(BaseModel):
     inquiry_id: int
     contact_id: int | None = None
+    quantity: int | None = Field(default=None, ge=1)
+    item_type: InquiryItemType | None = None
     details: str | None = None
     # When sent, even as null, it's set (null unassigns); left out, unchanged.
     assigned_user_id: int | None = None

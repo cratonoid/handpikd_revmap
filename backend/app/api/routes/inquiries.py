@@ -157,6 +157,8 @@ async def _to_items(inquiries: list[Inquiry]) -> list[InquiryItem]:
                 inquiry_id=inquiry.id,
                 contact_id=inquiry.contact_id,
                 lead_name=contact.name if contact else "Deleted lead",
+                quantity=inquiry.quantity,
+                item_type=inquiry.item_type,
                 details=inquiry.details,
                 assigned_user_id=inquiry.assigned_user_id,
                 assigned_user_name=name_of(inquiry.assigned_user_id),
@@ -234,6 +236,8 @@ async def create_inquiry(
     inquiry = Inquiry(
         id=0,
         contact_id=lead.id,
+        quantity=payload.quantity,
+        item_type=payload.item_type,
         details=details,
         assigned_user_id=payload.assigned_user_id,
         steps=steps,
@@ -258,11 +262,21 @@ async def update_inquiry(
 ) -> InquiryResponse:
     inquiry = await _get_inquiry_or_404(payload.inquiry_id)
     assignee_sent = "assigned_user_id" in payload.model_fields_set
-    if payload.contact_id is None and payload.details is None and not assignee_sent:
+    if (
+        payload.contact_id is None
+        and payload.quantity is None
+        and payload.item_type is None
+        and payload.details is None
+        and not assignee_sent
+    ):
         raise _bad_request("no changes specified")
 
     if payload.contact_id is not None:
         inquiry.contact_id = (await _get_lead_or_404(payload.contact_id)).id
+    if payload.quantity is not None:
+        inquiry.quantity = payload.quantity
+    if payload.item_type is not None:
+        inquiry.item_type = payload.item_type
     if payload.details is not None:
         inquiry.details = _clean_details(payload.details)
     newly_assigned = False
