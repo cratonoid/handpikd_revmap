@@ -57,6 +57,7 @@ import { CANCELLED_STATUS_NAME, fetchOrderStatusList } from "@/lib/order-status"
 import { fetchProducts, type Product } from "@/lib/products";
 import { customerLabel, fetchCustomerList, type CustomerOption } from "@/lib/customers";
 import { byNewestFirst } from "@/lib/row-order";
+import { fetchMyAccess } from "@/lib/access";
 import styles from "@/styles/dashboard.module.css";
 import { formatDate } from "@/lib/format-date";
 import { nowAsDateValue } from "@/lib/datetime-input";
@@ -204,6 +205,21 @@ export function InvoicesTab() {
       setPersonalDetails(personalData);
     });
   }
+
+  // Only the built-in Administrator role may re-sync an issued invoice with
+  // its sales orders (require_administrator on resync_issued_invoice).
+  const [isAdministrator, setIsAdministrator] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetchMyAccess()
+      .then((access) => {
+        if (!cancelled) setIsAdministrator(access.sections === null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -499,6 +515,14 @@ export function InvoicesTab() {
                       </span>
                     )}
                     {invoice.isDeleted && <span className={styles.cancelledBadge}>Cancelled</span>}
+                    {invoice.ordersChanged && (
+                      <span
+                        className={styles.inactiveBadge}
+                        title="A sales order on this invoice was edited after it was issued. An Administrator can update it from the invoice."
+                      >
+                        SO changed
+                      </span>
+                    )}
                   </td>
                   <td className={styles.tableCell}>{formatDate(invoice.date)}</td>
                   {invoiceType === "standard" && (
@@ -592,6 +616,7 @@ export function InvoicesTab() {
           cancelledStatusIds={cancelledStatusIds}
           invoices={invoices}
           customers={customers}
+          canResync={isAdministrator}
           onClose={() => setModalState(null)}
           onSaved={handleSaved}
         />

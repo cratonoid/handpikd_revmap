@@ -75,6 +75,13 @@ def reader_id(user: User | None) -> int:
     return user.id if user is not None else LOCAL_ADMIN_USER_ID
 
 
+# Sections whose notifications addressed to one person reach them even if
+# their role doesn't grant the section. Leave: anyone can apply, but only
+# approvers hold the section, and the person who applied still needs to be
+# told it was approved. Broadcasts in these sections stay with the section.
+PERSONAL_FOR_EVERYONE_SECTIONS = (Section.leave,)
+
+
 def visible_filter(user_id: int, allowed_sections: set[Section] | None) -> dict:
     """The raw Mongo filter for the notifications `user_id` may see.
 
@@ -83,7 +90,17 @@ def visible_filter(user_id: int, allowed_sections: set[Section] | None) -> dict:
     """
     conditions: list[dict] = [{"$or": [{"recipient_user_id": None}, {"recipient_user_id": user_id}]}]
     if allowed_sections is not None:
-        conditions.append({"section": {"$in": [section.value for section in allowed_sections]}})
+        conditions.append(
+            {
+                "$or": [
+                    {"section": {"$in": [section.value for section in allowed_sections]}},
+                    {
+                        "section": {"$in": [section.value for section in PERSONAL_FOR_EVERYONE_SECTIONS]},
+                        "recipient_user_id": user_id,
+                    },
+                ]
+            }
+        )
     return {"$and": conditions}
 
 

@@ -175,7 +175,9 @@ export async function fetchSalesOrderCosting(salesOrderId: number): Promise<Sale
 // Every line on the order must be submitted together — the backend rejects
 // a partial set, since saving one line's figures would leave the order's
 // recomputed totals wrong for the rest.
-export async function saveSalesOrderCosting(salesOrderId: number, lines: CostingLine[]): Promise<void> {
+// Resolves to the issued invoices on the order that no longer match it after
+// the save (see InvoiceChanges.outOfSyncInvoiceNos in lib/sales-orders.ts).
+export async function saveSalesOrderCosting(salesOrderId: number, lines: CostingLine[]): Promise<string[]> {
   const response = await apiFetch("/admin/update_sales_order_costing", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -204,6 +206,8 @@ export async function saveSalesOrderCosting(salesOrderId: number, lines: Costing
     const detail = await response.json().catch(() => null);
     throw new Error(typeof detail?.detail === "string" ? detail.detail : "Failed to save sales order details");
   }
+  const body: { out_of_sync_invoice_nos?: string[] } | null = await response.json().catch(() => null);
+  return body?.out_of_sync_invoice_nos ?? [];
 }
 
 // ---------------------------------------------------------------------------

@@ -52,7 +52,7 @@ const TABS: { key: Tab; label: string; search: string; placeholder: string }[] =
   { key: "clients", label: "Client logins", search: "Search client logins", placeholder: "Search client or email…" },
 ];
 
-const SECTION_LABELS = new Map(ADMIN_SECTIONS.map((section) => [section.key, section.label]));
+const SECTION_LABELS = new Map(ADMIN_SECTIONS.map((section) => [section.key, section.roleLabel ?? section.label]));
 
 // The last sign-in's time, with the device and IP it came from underneath so
 // an unfamiliar one stands out.

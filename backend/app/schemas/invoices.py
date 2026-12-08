@@ -100,6 +100,12 @@ class InvoiceDetailItem(BaseModel):
     state: InvoiceState = InvoiceState.issued
     issued_at: datetime | None = None
     issued_by: str = ""
+    # Issued standard invoices only: a sales order on it was edited after it
+    # went out, so its figures no longer match what the orders bill. Worked
+    # out on each read (issued_invoice_out_of_sync in
+    # services/invoice_totals.py), not stored. An Administrator clears it by
+    # re-syncing the invoice (POST /admin/resync_issued_invoice).
+    orders_changed: bool = False
 
 
 class UpdateInvoiceDetailsRequest(BaseModel):
@@ -151,6 +157,18 @@ class IssueInvoiceResponse(BaseModel):
     message: str
     # The number it was just given (H/26-27/41).
     invoice_no_display: str
+
+
+class ResyncIssuedInvoiceRequest(BaseModel):
+    id: int
+
+
+class ResyncIssuedInvoiceResponse(BaseModel):
+    message: str
+    invoice_no_display: str
+    # Whether its totals actually moved (False when only lines/party were
+    # refreshed, or nothing had changed at all).
+    totals_changed: bool
 
 
 class DeleteDraftInvoiceRequest(BaseModel):

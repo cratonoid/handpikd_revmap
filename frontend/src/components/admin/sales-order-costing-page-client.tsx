@@ -149,6 +149,7 @@ export function SalesOrderCostingPageClient({ salesOrderId }: { salesOrderId: nu
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [outOfSyncInvoiceNos, setOutOfSyncInvoiceNos] = useState<string[]>([]);
 
   // A non-numeric route segment is a render-time fact, not something to
   // fetch or store — handled by the early return further down rather than by
@@ -252,7 +253,7 @@ export function SalesOrderCostingPageClient({ salesOrderId }: { salesOrderId: nu
     setSaveState("saving");
     setError(null);
     try {
-      await saveSalesOrderCosting(salesOrderId, lines.map(toCostingLine));
+      setOutOfSyncInvoiceNos(await saveSalesOrderCosting(salesOrderId, lines.map(toCostingLine)));
       setSaveState("saved");
       // Every line is now stored, so the "showing defaults" notice goes away
       // without needing a refetch.
@@ -632,6 +633,8 @@ export function SalesOrderCostingPageClient({ salesOrderId }: { salesOrderId: nu
           {saveState === "saved" && (
             <span aria-live="polite" className={styles.costingSavedNote}>
               Details saved. The order&apos;s totals have been updated.
+              {outOfSyncInvoiceNos.length > 0 &&
+                ` Issued ${outOfSyncInvoiceNos.length === 1 ? "invoice" : "invoices"} ${outOfSyncInvoiceNos.join(", ")} no longer ${outOfSyncInvoiceNos.length === 1 ? "matches" : "match"} it: an Administrator can update ${outOfSyncInvoiceNos.length === 1 ? "it" : "them"} from Invoices.`}
             </span>
           )}
           <Button type="button" variant="tertiary" href="/admin/orders">

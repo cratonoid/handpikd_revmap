@@ -16,14 +16,31 @@ def test_an_administrator_sees_every_section():
     }
 
 
+def _section_condition(query: dict) -> list[dict]:
+    (_recipients, sections) = query["$and"]
+    return sections["$or"]
+
+
 def test_a_custom_role_sees_only_its_sections():
     query = notifications.visible_filter(5, {Section.tickets})
-    assert {"section": {"$in": ["tickets"]}} in query["$and"]
+    assert _section_condition(query) == [
+        {"section": {"$in": ["tickets"]}},
+        # Plus leave notices addressed to this user alone (see below).
+        {"section": {"$in": ["leave"]}, "recipient_user_id": 5},
+    ]
 
 
 def test_a_role_with_no_sections_sees_nothing_sectioned():
     query = notifications.visible_filter(5, set())
-    assert {"section": {"$in": []}} in query["$and"]
+    assert {"section": {"$in": []}} in _section_condition(query)
+
+
+def test_leave_decisions_reach_the_applicant_without_the_leave_section():
+    # Anyone can apply for leave, but only approvers hold the section; the
+    # "your leave was approved" notice is addressed to the applicant alone,
+    # never a broadcast to everyone.
+    (_open_to_all, personal) = _section_condition(notifications.visible_filter(5, {Section.orders}))
+    assert personal == {"section": {"$in": ["leave"]}, "recipient_user_id": 5}
 
 
 def test_a_notification_aimed_at_someone_else_is_hidden():

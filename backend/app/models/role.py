@@ -33,6 +33,10 @@ class Section(str, Enum):
     inquiries = "inquiries"
     work_board = "work_board"
     tracking = "tracking"
+    # Approving and rejecting leave. Applying for your own leave and seeing
+    # the team calendar need no section: every team account can (see
+    # routes/leave.py).
+    leave = "leave"
     profile = "profile"
     emails = "emails"
     campaigns = "campaigns"

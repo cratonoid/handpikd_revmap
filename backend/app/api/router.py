@@ -36,6 +36,7 @@ from app.api.routes import (
     test,
     tickets,
     tracking,
+    leave,
     work_board,
     unbilled_orders,
     users,
@@ -85,6 +86,7 @@ api_router.include_router(tickets.router)
 api_router.include_router(tickets.customer_router)
 api_router.include_router(work_board.router)
 api_router.include_router(tracking.router)
+api_router.include_router(leave.router)
 api_router.include_router(tracking.public_router)
 api_router.include_router(notifications.router)
 api_router.include_router(notifications.customer_router)

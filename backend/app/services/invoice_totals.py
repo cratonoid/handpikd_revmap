@@ -1,7 +1,10 @@
 # Keeps a DRAFT standard invoice's snapshotted totals in step with the sales
 # orders it was raised against. An issued invoice is frozen (see InvoiceState
 # in models/invoice_details.py) and is never restated from here: once it has
-# gone out, an order edit no longer reaches it.
+# gone out, an order edit no longer reaches it on its own. It is only
+# reported as out of sync (issued_invoice_out_of_sync below), for an
+# Administrator to re-sync by hand (resync_issued_invoice in
+# routes/invoices.py).
 #
 # A standard invoice has no line items of its own. It SNAPSHOTS its orders'
 # totals at the moment it is raised (see billed_totals below, used by
@@ -207,6 +210,46 @@ async def refresh_invoice_totals_for_sales_orders(sales_order_ids: list[int]) ->
         updated += 1
 
     return updated
+
+
+def issued_invoice_out_of_sync(invoice, orders_by_id: dict, candidates: list) -> bool:
+    """Whether an ISSUED standard invoice no longer bills what its sales
+    orders now do: an order on it was edited after it went out.
+
+    Worked out from the figures rather than stored, so it is always current
+    and clears by itself once an Administrator re-syncs the invoice (POST
+    /admin/resync_issued_invoice in routes/invoices.py). `candidates` are
+    the live standard invoices that may sit beside it on the same orders
+    (for partials_alongside). Only the totals are compared: an edit that
+    moves no money (a description, a product swapped at the same price)
+    can't be told apart from here, though re-syncing still picks it up.
+    Drafts, proformas, voided invoices and ones whose orders have gone
+    missing are never "out of sync".
+    """
+    if invoice.type != InvoiceType.standard or invoice.is_deleted or is_draft(invoice):
+        return False
+    linked = [orders_by_id[sales_id] for sales_id in invoice.sales_ids if sales_id in orders_by_id]
+    if not linked or len(linked) != len(invoice.sales_ids):
+        return False
+    totals = billed_totals(invoice, linked, partials_alongside(invoice, candidates))
+    stored = (invoice.total_amount_before_tax, invoice.total_tax_amount, invoice.total_amount_after_tax)
+    return any(abs(new - old) > 0.005 for new, old in zip(totals, stored))
+
+
+async def issued_invoices_out_of_sync(sales_order_ids: list[int]) -> list[InvoiceDetails]:
+    """The issued invoices on these orders that no longer match them — what
+    a sales order save reports back, so the admin knows an Administrator
+    has an invoice to update."""
+    if not sales_order_ids:
+        return []
+    invoices = await live_standard_invoices_on_sales_orders(sales_order_ids)
+    if not invoices:
+        return []
+    linked_ids = sorted({sales_id for invoice in invoices for sales_id in invoice.sales_ids})
+    orders_by_id = {
+        order.id: order for order in await SalesOrders.find(In(SalesOrders.id, linked_ids)).to_list()
+    }
+    return [invoice for invoice in invoices if issued_invoice_out_of_sync(invoice, orders_by_id, invoices)]
 
 
 async def live_standard_invoices_on_sales_orders(sales_order_ids: list[int]) -> list[InvoiceDetails]:

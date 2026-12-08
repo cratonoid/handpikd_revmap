@@ -31,6 +31,7 @@ export type SectionKey =
   | "inquiries"
   | "work_board"
   | "tracking"
+  | "leave"
   | "profile"
   | "emails"
   | "campaigns"
@@ -49,6 +50,11 @@ export type AdminSection = {
   // entry (Price Lists is a tab on Catalogues). Still its own permission: the
   // parent's sidebar link shows for anyone who can open either.
   navParent?: SectionKey;
+  // Every team account can open it, whatever its role. Granting the section
+  // to a role then means something more inside the page (for Leave: approving
+  // requests), so the role editor shows `roleLabel` for it instead.
+  everyone?: boolean;
+  roleLabel?: string;
 };
 
 export const ADMIN_SECTIONS: AdminSection[] = [
@@ -75,6 +81,13 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { key: "quotation", label: "Quotation", href: "/admin/quotation" },
   { key: "letters", label: "Letters", href: "/admin/letters" },
   { key: "information", label: "Information", href: "/admin/information" },
+  {
+    key: "leave",
+    label: "Leave",
+    href: "/admin/leave",
+    everyone: true,
+    roleLabel: "Leave (approve requests)",
+  },
   { key: "profile", label: "Profile", href: "/admin/profile" },
   { key: "users", label: "Users & Roles", href: "/admin/users" },
   { key: "backups", label: "Backup & Restore", href: "/admin/backups", administratorOnly: true },
@@ -83,6 +96,10 @@ export const ADMIN_SECTIONS: AdminSection[] = [
 // What a custom role can be given: everything but the Administrator-only
 // sections.
 export const GRANTABLE_SECTIONS: AdminSection[] = ADMIN_SECTIONS.filter((section) => !section.administratorOnly);
+
+const OPEN_TO_EVERYONE = new Set(
+  ADMIN_SECTIONS.filter((section) => section.everyone).map((section) => section.key),
+);
 
 const ADMINISTRATOR_ONLY = new Set(
   ADMIN_SECTIONS.filter((section) => section.administratorOnly).map((section) => section.key),
@@ -111,6 +128,7 @@ export type MyAccess = {
 
 export function canAccess(access: MyAccess, key: SectionKey): boolean {
   if (access.sections === null) return true;
+  if (OPEN_TO_EVERYONE.has(key)) return true;
   return !ADMINISTRATOR_ONLY.has(key) && access.sections.includes(key);
 }
 

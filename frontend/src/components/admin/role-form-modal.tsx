@@ -143,7 +143,7 @@ export function RoleFormModal({
                     onChange={(e) => toggleSection(section.key, e.target.checked)}
                     className={styles.selectCheckbox}
                   />
-                  <span>{section.label}</span>
+                  <span>{section.roleLabel ?? section.label}</span>
                 </label>
               ))}
             </div>

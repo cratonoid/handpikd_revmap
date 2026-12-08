@@ -6219,3 +6219,93 @@ select.formInput:disabled {
     border-bottom: 1px solid var(--color-border);
   }
 }
+
+/* Leave → Team calendar (components/admin/leave-page-client.tsx): a
+   Monday-first month grid, one chip per person off that day. */
+.leaveCalendarHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.leaveCalendarTitle {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.leaveCalendarGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 0.75rem;
+}
+
+.leaveCalendarWeekday {
+  padding: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  color: color-mix(in srgb, var(--color-ink) 70%, transparent);
+}
+
+.leaveCalendarBlank {
+  min-height: 5.5rem;
+}
+
+.leaveCalendarDay {
+  display: flex;
+  min-height: 5.5rem;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0.3rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--color-cream) 60%, white);
+}
+
+.leaveCalendarToday {
+  border-color: var(--color-charcoal);
+  box-shadow: inset 0 0 0 1px var(--color-charcoal);
+}
+
+.leaveCalendarDate {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.leaveCalendarChip {
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-cream);
+  background-color: var(--color-status-completed);
+}
+
+.leaveCalendarChipPending {
+  color: var(--color-ink);
+  background-color: color-mix(in srgb, var(--color-status-processing) 30%, transparent);
+  border: 1px dashed var(--color-status-processing);
+}
+
+@media (max-width: 640px) {
+  .leaveCalendarDay,
+  .leaveCalendarBlank {
+    min-height: 3.75rem;
+    padding: 0.15rem;
+  }
+
+  .leaveCalendarChip {
+    padding: 0 3px;
+    font-size: 0.62rem;
+  }
+}

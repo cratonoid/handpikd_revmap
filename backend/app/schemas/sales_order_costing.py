@@ -94,6 +94,8 @@ class UpdateSalesOrderCostingRequest(BaseModel):
 
 class UpdateSalesOrderCostingResponse(BaseModel):
     message: str
+    # See InvoiceChanges.out_of_sync_invoice_nos in schemas/sales_orders.py.
+    out_of_sync_invoice_nos: list[str] = []
 
 
 # ---------------------------------------------------------------------------

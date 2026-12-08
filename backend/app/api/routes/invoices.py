@@ -6,6 +6,7 @@
 # when settings.auth_enabled is False, matching require_staff in
 # api/deps.py).
 import io
+import logging
 import zipfile
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, time, timezone
@@ -13,7 +14,7 @@ from datetime import date, datetime, time, timezone
 from beanie.operators import In
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from app.api.deps import require_section
+from app.api.deps import require_administrator, require_section
 from app.models import (
     Section,
     CustomerDetails,
@@ -48,6 +49,8 @@ from app.schemas.invoices import (
     InvoiceDetailItem,
     IssueInvoiceRequest,
     IssueInvoiceResponse,
+    ResyncIssuedInvoiceRequest,
+    ResyncIssuedInvoiceResponse,
     UpdateInvoiceDetailsRequest,
     UpdateInvoiceDetailsResponse,
     UpdateInvoiceStatusRequest,
@@ -70,11 +73,14 @@ from app.services.invoice_totals import (
     billing_room_problem,
     is_draft,
     is_partial,
+    issued_invoice_out_of_sync,
     order_totals,
     partials_alongside,
 )
 from app.services.personal_details import get_personal_details
 from app.services.proforma_invoice_pdf import ProformaInvoiceLineItem, generate_proforma_invoice_pdf
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["invoices"])
 
@@ -553,7 +559,7 @@ async def create_new_proforma_invoice(
 
 
 def _to_invoice_detail_item(
-    invoice: InvoiceDetails, proforma_summaries: list[ProformaInvoiceSummary]
+    invoice: InvoiceDetails, proforma_summaries: list[ProformaInvoiceSummary], orders_changed: bool = False
 ) -> InvoiceDetailItem:
     return InvoiceDetailItem(
         id=invoice.id,
@@ -585,6 +591,7 @@ def _to_invoice_detail_item(
         state=invoice.state,
         issued_at=invoice.issued_at,
         issued_by=invoice.issued_by,
+        orders_changed=orders_changed,
     )
 
 
@@ -608,8 +615,27 @@ async def get_invoice_details(
     for summary in summaries:
         summaries_by_invoice_id.setdefault(summary.invoice_id, []).append(summary)
 
+    # Which issued invoices no longer match their sales orders. One query for
+    # every order any live issued invoice lists, then worked out in memory.
+    live_standard = [
+        invoice for invoice in invoices if invoice.type == InvoiceType.standard and not invoice.is_deleted
+    ]
+    issued_order_ids = sorted(
+        {sales_id for invoice in live_standard if not is_draft(invoice) for sales_id in invoice.sales_ids}
+    )
+    orders_by_id = (
+        {order.id: order for order in await SalesOrders.find(In(SalesOrders.id, issued_order_ids)).to_list()}
+        if issued_order_ids
+        else {}
+    )
+
     return [
-        _to_invoice_detail_item(invoice, summaries_by_invoice_id.get(invoice.id, [])) for invoice in invoices
+        _to_invoice_detail_item(
+            invoice,
+            summaries_by_invoice_id.get(invoice.id, []),
+            issued_invoice_out_of_sync(invoice, orders_by_id, live_standard),
+        )
+        for invoice in invoices
     ]
 
 
@@ -798,6 +824,77 @@ async def issue_invoice(
     await invoice.save()
 
     return IssueInvoiceResponse(message="invoice issued", invoice_no_display=format_sales_invoice_no(invoice))
+
+
+@router.post("/resync_issued_invoice", response_model=ResyncIssuedInvoiceResponse)
+async def resync_issued_invoice(
+    payload: ResyncIssuedInvoiceRequest,
+    user: User | None = Depends(require_administrator),
+) -> ResyncIssuedInvoiceResponse:
+    """Brings an ISSUED invoice back in line with its sales orders after one
+    of them was edited, keeping its number, date and issue record.
+
+    The deliberate exception to "an issued invoice is frozen", and so
+    Administrator-only, and only while it is unpaid and not cancelled: a
+    paid one is money already received against the figures that went out,
+    so it has to go back to unpaid first. Works out its totals, GST heads,
+    line items and party block exactly as issue_invoice does and freezes
+    those in place of the old ones. The client gets the updated PDF only if
+    someone sends it to them again.
+    """
+    invoice = await InvoiceDetails.get(payload.id)
+    if invoice is None or invoice.type != InvoiceType.standard:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="invoice not found")
+    if invoice.is_deleted:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="this invoice is cancelled")
+    if is_draft(invoice):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="a draft already follows its sales orders: there is nothing to update",
+        )
+    if invoice.status != InvoiceStatus.unpaid:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="this invoice is paid: mark it unpaid first if its figures really need to change",
+        )
+
+    sales_orders = await _get_sales_orders_or_404(invoice.sales_ids)
+    await _check_not_cancelled(sales_orders)
+    partials = await _check_billing_room(sales_orders, invoice, exclude_invoice_id=invoice.id, draft_partial=True)
+
+    totals_before = (invoice.total_amount_before_tax, invoice.total_tax_amount, invoice.total_amount_after_tax)
+    total_before_tax, total_tax, total_after_tax = billed_totals(invoice, sales_orders, partials)
+    invoice.total_amount_before_tax = total_before_tax
+    invoice.total_tax_amount = total_tax
+    invoice.total_amount_after_tax = total_after_tax
+    _apply_tax_context(invoice, await _tax_context_for_customer(sales_orders[0].cust_id), total_tax)
+    lines, party = await live_standard_invoice_content(invoice, sales_orders)
+    invoice.issued_lines = [IssuedInvoiceLine(**asdict(line)) for line in lines]
+    invoice.issued_party = party
+    await invoice.save()
+
+    totals_changed = totals_before != (total_before_tax, total_tax, total_after_tax)
+    invoice_no_display = format_sales_invoice_no(invoice)
+    # No audit field on the row for this yet, so the server log is the record.
+    logger.info(
+        "issued invoice %s (id %s) re-synced from its sales orders by %s: %s -> %s",
+        invoice_no_display,
+        invoice.id,
+        _issuer_name(user) or "(auth disabled)",
+        totals_before,
+        (total_before_tax, total_tax, total_after_tax),
+    )
+    # A partial changing size moves the balance the full invoice beside it
+    # bills: a draft one follows at once, an issued one then shows as out of
+    # sync and can be re-synced the same way.
+    if is_partial(invoice) and totals_changed:
+        await _retotal_full_beside(invoice)
+
+    return ResyncIssuedInvoiceResponse(
+        message="invoice updated from its sales orders",
+        invoice_no_display=invoice_no_display,
+        totals_changed=totals_changed,
+    )
 
 
 @router.post("/delete_draft_invoice", response_model=DeleteDraftInvoiceResponse)

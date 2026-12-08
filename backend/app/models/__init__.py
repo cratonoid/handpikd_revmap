@@ -113,6 +113,8 @@ from app.models.push_subscription import PushSubscription
 from app.models.work_story_id_counter import WorkStoryIdCounter
 from app.models.work_group import WorkGroup
 from app.models.tracking_link import TrackingLink, TrackingSnapshot, TrackingState
+from app.models.leave_request import LeaveRequest, LeaveStatus, LeaveType
+from app.models.leave_request_id_counter import LeaveRequestIdCounter
 from app.models.work_group_id_counter import WorkGroupIdCounter
 from app.models.ticket_id_counter import TicketIdCounter
 from app.models.ticket_message import TicketMessage, TicketMessageKind
@@ -263,6 +265,10 @@ __all__ = [
     "PushSettings",
     "PushSubscription",
     "TrackingLink",
+    "LeaveRequest",
+    "LeaveRequestIdCounter",
+    "LeaveStatus",
+    "LeaveType",
     "TrackingSnapshot",
     "TrackingState",
     "WorkGroup",

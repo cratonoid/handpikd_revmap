@@ -80,6 +80,7 @@ import {
   ClipboardListIcon,
   ViewColumnsIcon,
   MapPinIcon,
+  CalendarIcon,
   UsersIcon,
   XMarkIcon,
 } from "@/components/icons";
@@ -118,6 +119,7 @@ const SECTION_ICONS: Record<SectionKey, Icon> = {
   inquiries: ClipboardListIcon,
   work_board: ViewColumnsIcon,
   tracking: MapPinIcon,
+  leave: CalendarIcon,
   emails: MailIcon,
   campaigns: MegaphoneIcon,
   orders: ShoppingCartIcon,

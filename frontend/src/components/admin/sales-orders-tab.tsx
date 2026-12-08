@@ -366,6 +366,16 @@ export function SalesOrdersTab() {
         </p>
       )}
 
+      {invoiceChanges.outOfSyncInvoiceNos.length > 0 && (
+        <p role="status" className={styles.poUpdatedNotice}>
+          Issued {invoiceChanges.outOfSyncInvoiceNos.length === 1 ? "invoice" : "invoices"}{" "}
+          {invoiceChanges.outOfSyncInvoiceNos.join(", ")} no longer{" "}
+          {invoiceChanges.outOfSyncInvoiceNos.length === 1 ? "matches" : "match"} this order. An Administrator can
+          update {invoiceChanges.outOfSyncInvoiceNos.length === 1 ? "it" : "them"} from Invoices with “Update from
+          sales order”.
+        </p>
+      )}
+
       {invoiceChanges.unrestoredInvoices.map((reason) => (
         <p key={reason} role="alert" className={styles.formError}>
           Couldn&apos;t restore {reason}

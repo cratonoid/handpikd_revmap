@@ -159,6 +159,10 @@ class InvoiceChanges(BaseModel):
     restored_invoice_nos: list[str] = []
     # One "<invoice no>: <reason>" per invoice that couldn't be brought back.
     unrestored_invoices: list[str] = []
+    # Issued invoices on this order whose figures no longer match it after
+    # the save. They are left as issued; an Administrator can update them
+    # from the Invoices page (resync_issued_invoice in routes/invoices.py).
+    out_of_sync_invoice_nos: list[str] = []
 
 
 class UpdateSalesOrderDetailsResponse(BaseModel):

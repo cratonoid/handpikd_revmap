@@ -55,6 +55,7 @@ from app.services.customer_points import (
 )
 from app.services.invoice_numbering import format_sales_invoice_no
 from app.services.invoice_totals import (
+    issued_invoices_out_of_sync,
     live_standard_invoices_on_sales_orders,
     refresh_invoice_totals_for_sales_orders,
     restore_invoices_voided_by_cancellation,
@@ -831,6 +832,11 @@ async def update_sales_order_details(
     invoice_changes = await _sync_invoices_with_cancellation(
         sales_order.id, previous_status_id, payload.order_status_id
     )
+    # Issued invoices aren't restated by the refresh above; say which of
+    # them this edit has left behind.
+    invoice_changes.out_of_sync_invoice_nos = [
+        format_sales_invoice_no(invoice) for invoice in await issued_invoices_out_of_sync([sales_order.id])
+    ]
 
     return UpdateSalesOrderDetailsResponse(
         message="sales order updated successfully", invoice_changes=invoice_changes
@@ -1200,7 +1206,12 @@ async def update_sales_order_costing(
 
     # Quantities are read-only on this sheet, so nothing here can move stock
     # — no #inventory work to do, unlike update_sales_order_details.
-    return UpdateSalesOrderCostingResponse(message="sales order details saved successfully")
+    return UpdateSalesOrderCostingResponse(
+        message="sales order details saved successfully",
+        out_of_sync_invoice_nos=[
+            format_sales_invoice_no(invoice) for invoice in await issued_invoices_out_of_sync([sales_order.id])
+        ],
+    )
 
 
 # ---------------------------------------------------------------------------

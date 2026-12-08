@@ -187,12 +187,16 @@ export type InvoiceChanges = {
   voidedInvoiceNos: string[];
   restoredInvoiceNos: string[];
   unrestoredInvoices: string[];
+  // Issued invoices on the order that no longer match it after the save.
+  // They stay as issued; an Administrator can update them from Invoices.
+  outOfSyncInvoiceNos: string[];
 };
 
 export const NO_INVOICE_CHANGES: InvoiceChanges = {
   voidedInvoiceNos: [],
   restoredInvoiceNos: [],
   unrestoredInvoices: [],
+  outOfSyncInvoiceNos: [],
 };
 
 // Takes the whole response body of either update endpoint.
@@ -202,6 +206,7 @@ export function toInvoiceChanges(
       voided_invoice_nos: string[];
       restored_invoice_nos: string[];
       unrestored_invoices: string[];
+      out_of_sync_invoice_nos?: string[];
     };
   } | null,
 ): InvoiceChanges {
@@ -211,6 +216,7 @@ export function toInvoiceChanges(
     voidedInvoiceNos: changes.voided_invoice_nos,
     restoredInvoiceNos: changes.restored_invoice_nos,
     unrestoredInvoices: changes.unrestored_invoices,
+    outOfSyncInvoiceNos: changes.out_of_sync_invoice_nos ?? [],
   };
 }
 

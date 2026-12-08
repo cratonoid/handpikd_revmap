@@ -71,6 +71,10 @@ export type Invoice = {
   state: InvoiceState;
   issuedAt: string | null;
   issuedBy: string;
+  // Issued only: a sales order on it was edited after it went out, so its
+  // figures no longer match. An Administrator can re-sync it
+  // (resyncIssuedInvoice).
+  ordersChanged: boolean;
 };
 
 // Shape returned by the backend's InvoiceDetailItem schema.
@@ -104,6 +108,7 @@ type InvoiceDetailItem = {
   state?: InvoiceState;
   issued_at?: string | null;
   issued_by?: string;
+  orders_changed?: boolean;
 };
 
 function toInvoice(item: InvoiceDetailItem): Invoice {
@@ -137,6 +142,7 @@ function toInvoice(item: InvoiceDetailItem): Invoice {
     state: item.state ?? "issued",
     issuedAt: item.issued_at ?? null,
     issuedBy: item.issued_by ?? "",
+    ordersChanged: item.orders_changed ?? false,
   };
 }
 
@@ -306,6 +312,22 @@ export async function issueInvoice(id: number): Promise<string> {
   }
   const body: { invoice_no_display: string } = await response.json();
   return body.invoice_no_display;
+}
+
+// Administrator-only: brings an issued, unpaid invoice back in line with its
+// sales orders after one was edited, under the same number. Resolves to
+// whether its totals moved, or throws with the reason the backend refused.
+export async function resyncIssuedInvoice(id: number): Promise<boolean> {
+  const response = await apiFetch("/admin/resync_issued_invoice", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  if (!response.ok) {
+    throw new Error(await errorDetail(response, "Couldn't update the invoice. Please try again."));
+  }
+  const body: { totals_changed: boolean } = await response.json();
+  return body.totals_changed;
 }
 
 // Deletes a draft outright (an issued invoice is cancelled instead).

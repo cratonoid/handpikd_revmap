@@ -32,7 +32,7 @@ class _StubInvoices:
 
 
 def _invoice(is_deleted: bool, invoice_type: InvoiceType = InvoiceType.standard):
-    return SimpleNamespace(id=1, type=invoice_type, is_deleted=is_deleted)
+    return SimpleNamespace(id=1, type=invoice_type, is_deleted=is_deleted, sales_ids=[])
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +43,7 @@ def stubbed(monkeypatch):
 def test_the_admin_list_includes_cancelled_invoices(monkeypatch):
     live, cancelled = _invoice(False), _invoice(True)
     _StubInvoices.rows = [live, cancelled]
-    monkeypatch.setattr(invoices, "_to_invoice_detail_item", lambda invoice, _summaries: invoice)
+    monkeypatch.setattr(invoices, "_to_invoice_detail_item", lambda invoice, _summaries, *_: invoice)
 
     assert asyncio.run(invoices.get_invoice_details(None)) == [live, cancelled]
 

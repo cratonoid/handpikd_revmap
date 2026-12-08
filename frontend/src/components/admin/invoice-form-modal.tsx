@@ -50,6 +50,7 @@ import {
   deleteDraftInvoice,
   issueInvoice,
   printInvoicePdf,
+  resyncIssuedInvoice,
   updateInvoice,
 } from "@/lib/invoices";
 import type { SalesOrder } from "@/lib/sales-orders";
@@ -63,7 +64,7 @@ import styles from "@/styles/dashboard.module.css";
 type Status = "idle" | "saving";
 type PartialMode = "percent" | "amount";
 // Which "Are you sure?" row is showing, if any.
-type Confirming = null | "cancel" | "delete" | "issue";
+type Confirming = null | "cancel" | "delete" | "issue" | "resync";
 
 const BILLING_OPTIONS: { value: InvoiceBilling; label: string }[] = [
   { value: "full", label: "Full" },
@@ -98,6 +99,7 @@ export function InvoiceFormModal({
   cancelledStatusIds,
   invoices,
   customers,
+  canResync = false,
   onClose,
   onSaved,
 }: {
@@ -109,6 +111,9 @@ export function InvoiceFormModal({
   // Every live invoice — used only to hide sales orders already billed.
   invoices: Invoice[];
   customers: CustomerOption[];
+  // The signed-in user is an Administrator, who alone may re-sync an issued
+  // invoice with its sales orders.
+  canResync?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -306,6 +311,24 @@ export function InvoiceFormModal({
     }
   }
 
+  // Administrator-only: re-snapshot an issued invoice from its sales orders,
+  // keeping its number. Only offered while it's unpaid and not cancelled.
+  const canResyncThis =
+    canResync && isIssued && !wasDeleted && initialInvoice?.type === "standard" && initialInvoice.status === "unpaid";
+
+  async function handleResync() {
+    setConfirming(null);
+    setStatus("saving");
+    setError(null);
+    try {
+      await resyncIssuedInvoice(initialInvoice!.id);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't update the invoice. Please try again.");
+      setStatus("idle");
+    }
+  }
+
   async function handleDeleteDraft() {
     setConfirming(null);
     setStatus("saving");
@@ -389,14 +412,17 @@ export function InvoiceFormModal({
     delete: "Delete this draft? It has no number, so nothing is left behind.",
     issue:
       "Issue this invoice? It gets the next invoice number, and after that it can't be changed — only its payment status, or cancelling it.",
+    resync: `Update ${initialInvoice?.invoiceNoDisplay ?? "this invoice"} from its sales orders? Its lines and totals are replaced with what the orders bill now, under the same number. Send the client the new PDF if they already have the old one.`,
   };
   const confirmButton: Record<Exclude<Confirming, null>, string> = {
     cancel: wasDeleted ? "Yes, restore" : "Yes, cancel invoice",
     delete: "Yes, delete draft",
     issue: "Yes, issue invoice",
+    resync: "Yes, update invoice",
   };
   function handleConfirm() {
     if (confirming === "issue") void saveAndIssue();
+    else if (confirming === "resync") void handleResync();
     else if (confirming === "delete") void handleDeleteDraft();
     else handleCancelOrRestore();
   }
@@ -704,6 +730,16 @@ export function InvoiceFormModal({
           )}
 
           {wasDeleted && <p className={styles.formHint}>This invoice is cancelled. Restore it to make changes.</p>}
+          {isIssued && !wasDeleted && initialInvoice?.ordersChanged && (
+            <p role="status" className={styles.formError}>
+              A sales order on this invoice was edited after it was issued, so these figures no longer match it.
+              {canResyncThis
+                ? " Use “Update from sales order” to bring it in line."
+                : initialInvoice.status === "paid"
+                  ? " It's marked paid: set it back to unpaid first if it really needs updating."
+                  : " Ask an Administrator to update it."}
+            </p>
+          )}
           {isIssued && !wasDeleted && (
             <p className={styles.formHint}>
               This invoice has been issued, so it can&apos;t be changed. Only its payment status can be updated, or it
@@ -737,6 +773,16 @@ export function InvoiceFormModal({
                   >
                     {printing ? "Preparing…" : isDraft ? "Print draft" : "Print invoice"}
                   </Button>
+                  {canResyncThis && (
+                    <Button
+                      type="button"
+                      variant={initialInvoice?.ordersChanged ? "secondary" : "tertiary"}
+                      onClick={() => setConfirming("resync")}
+                      disabled={status === "saving"}
+                    >
+                      Update from sales order
+                    </Button>
+                  )}
                 </>
               )}
 
