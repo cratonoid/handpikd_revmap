@@ -40,6 +40,19 @@ async def _user_from_credentials(credentials: HTTPAuthorizationCredentials | Non
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
+    # An Administrator's "view as" token (routes/authentication.py's
+    # impersonate) stops working the moment they're disabled or lose the
+    # Administrator role, not just when it expires.
+    if "imp" in payload:
+        impersonator = await User.get(int(payload["imp"]))
+        if (
+            impersonator is None
+            or not impersonator.is_active
+            or impersonator.role != UserRole.admin
+            or await get_allowed_sections(impersonator) is not None
+        ):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Impersonation ended")
+
     # 401 rather than 403 so the frontend's apiFetch drops the session and
     # sends a disabled user back to the login page instead of leaving them on
     # a page where every request fails.
@@ -47,6 +60,20 @@ async def _user_from_credentials(credentials: HTTPAuthorizationCredentials | Non
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="account disabled")
 
     return user
+
+
+def impersonator_id_of(credentials: HTTPAuthorizationCredentials | None) -> int | None:
+    """The Administrator behind a "view as" token, or None for a normal login.
+
+    Only call this after _user_from_credentials has accepted the token.
+    """
+    if credentials is None:
+        return None
+    try:
+        imp = decode_access_token(credentials.credentials).get("imp")
+    except jwt.PyJWTError:
+        return None
+    return int(imp) if imp is not None else None
 
 
 async def get_current_user(

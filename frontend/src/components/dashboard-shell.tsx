@@ -51,6 +51,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { NotificationBell } from "@/components/admin/notification-bell";
+import { ImpersonationBanner, ViewAsMenu } from "@/components/admin/view-as-menu";
 import {
   ArchiveBoxIcon,
   BackupIcon,
@@ -94,7 +95,7 @@ import {
   type MyAccess,
   type SectionKey,
 } from "@/lib/access";
-import { clearSession, getUserRole, type UserRole } from "@/lib/auth";
+import { clearSession, getImpersonation, getUserRole, type UserRole } from "@/lib/auth";
 import styles from "@/styles/dashboard.module.css";
 
 type Icon = (props: { className?: string }) => React.JSX.Element;
@@ -212,6 +213,9 @@ export function DashboardShell({ role, children }: { role: UserRole; children: R
   const pathname = usePathname();
   const [status, setStatus] = useState<AuthStatus>("checking");
   const [navOpen, setNavOpen] = useState(false);
+  // Whose view this is, while an Administrator is viewing as someone else.
+  // Read in the same post-hydration effect as the role, for the same reason.
+  const [viewingAs, setViewingAs] = useState<string | null>(null);
 
   // The hamburger, so focus can be handed back to it when the drawer closes
   // — otherwise closing with Escape or the X button drops a keyboard user
@@ -232,6 +236,7 @@ export function DashboardShell({ role, children }: { role: UserRole; children: R
   useEffect(() => {
     queueMicrotask(() => {
       setStatus(getUserRole() === role ? "authorized" : "unauthorized");
+      setViewingAs(getImpersonation()?.name ?? null);
     });
   }, [role]);
 
@@ -419,6 +424,12 @@ export function DashboardShell({ role, children }: { role: UserRole; children: R
 
         <div className={styles.topbarRight}>
           {/* Each side sees its own: the team by section, a client only what is addressed to them. */}
+          {viewingAs ? (
+            <ImpersonationBanner name={viewingAs} />
+          ) : (
+            // Administrators only: their role grants every section.
+            role === "admin" && access?.sections === null && <ViewAsMenu />
+          )}
           <NotificationBell audience={role === "admin" ? "team" : "client"} />
           <span className={styles.roleBadge}>{roleLabel}</span>
           {/* aria-label rather than relying on the text: .logoutButtonLabel is

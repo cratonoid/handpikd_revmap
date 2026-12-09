@@ -3,17 +3,29 @@
 # with a reason on failure. On success, the user's last_login is updated,
 # along with the IP and device it came from.
 # get_my_access tells the admin sidebar which sections to show.
+# impersonation_targets and impersonate let an Administrator "view as"
+# another active user, with a short-lived token (core/security.py).
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from app.api.deps import get_allowed_sections, get_authenticated_user
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.api.deps import get_allowed_sections, get_authenticated_user, impersonator_id_of
 from app.core.security import create_access_token, verify_password
-from app.models import Role, Section, User, UserRole
-from app.schemas.authentication import LoginAuthRequest, LoginAuthResponse
+from app.models import CustomerDetails, Role, Section, User, UserRole
+from app.schemas.authentication import (
+    ImpersonateRequest,
+    ImpersonationTarget,
+    LoginAuthRequest,
+    LoginAuthResponse,
+)
 from app.schemas.users import MyAccessResponse
 
 router = APIRouter(prefix="/authentication", tags=["authentication"])
+logger = logging.getLogger(__name__)
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 # IST has a fixed +5:30 offset (no DST), so a plain offset is enough — no
 # tzdata package needed. Stripped to naive before saving so MongoDB stores
@@ -107,3 +119,73 @@ async def get_my_access(current_user: User = Depends(get_authenticated_user)) ->
         role_name=", ".join(role.name for role in roles),
         sections=None if allowed is None else [section for section in Section if section in allowed],
     )
+
+
+async def _require_real_administrator(
+    current_user: User = Depends(get_authenticated_user),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> User:
+    # Authenticates for real even with AUTH_ENABLED off: a "view as" token has
+    # to record which Administrator it came from. And never from inside
+    # another impersonation, so one can't be chained into the next.
+    if impersonator_id_of(credentials) is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="stop viewing as someone else first")
+    if current_user.role != UserRole.admin or await get_allowed_sections(current_user) is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="only an Administrator can do this")
+    return current_user
+
+
+async def _can_be_impersonated(user: User, administrator: User) -> bool:
+    # Active accounts only, never yourself, and never another Administrator:
+    # viewing as one would show nothing new, and acting as them would only
+    # blur whose change was whose.
+    if user.id == administrator.id or not user.is_active:
+        return False
+    if user.role == UserRole.admin:
+        return await get_allowed_sections(user) is not None
+    return True
+
+
+@router.get("/impersonation_targets", response_model=list[ImpersonationTarget])
+async def impersonation_targets(
+    administrator: User = Depends(_require_real_administrator),
+) -> list[ImpersonationTarget]:
+    users = await User.find(User.is_active == True).sort(+User.id).to_list()  # noqa: E712
+    clients_by_user_id = {
+        client.user_id: client for client in await CustomerDetails.find(CustomerDetails.is_deleted != True).to_list()  # noqa: E712
+    }
+
+    targets: list[ImpersonationTarget] = []
+    for user in users:
+        if not await _can_be_impersonated(user, administrator):
+            continue
+        if user.role == UserRole.admin:
+            targets.append(ImpersonationTarget(user_id=user.id, name=user.name or user.mail, mail=user.mail, kind="team"))
+            continue
+        # A client login whose client was deleted can't use the portal.
+        client = clients_by_user_id.get(user.id)
+        if client is None:
+            continue
+        targets.append(
+            ImpersonationTarget(user_id=user.id, name=client.registered_name or user.mail, mail=user.mail, kind="client")
+        )
+    targets.sort(key=lambda target: (target.kind != "team", target.name.lower()))
+    return targets
+
+
+@router.post("/impersonate", response_model=LoginAuthResponse)
+async def impersonate(
+    payload: ImpersonateRequest,
+    administrator: User = Depends(_require_real_administrator),
+) -> LoginAuthResponse:
+    user = await User.get(payload.user_id)
+    if user is None or not await _can_be_impersonated(user, administrator):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found or can't be viewed as")
+    if user.role == UserRole.customer:
+        client = await CustomerDetails.find_one({"user_id": user.id})
+        if client is None or client.is_deleted:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found or can't be viewed as")
+
+    logger.info("user %s (%s) started viewing as user %s (%s)", administrator.id, administrator.mail, user.id, user.mail)
+    token = create_access_token(user_id=user.id, role=user.role.value, impersonator_id=administrator.id)
+    return LoginAuthResponse(message="viewing as user", access_token=token, role=user.role.value)

@@ -72,7 +72,61 @@ export function clearUserRole() {
   window.localStorage.removeItem(USER_ROLE_KEY);
 }
 
+// ---------------------------------------------------------------------------
+// "View as" (impersonation)
+// ---------------------------------------------------------------------------
+// While an Administrator views as someone else (components/admin/view-as-menu.tsx),
+// the access token and role above belong to that person, and the
+// Administrator's own session waits here to be put back by
+// stopImpersonation(). It lives in the same store, so closing the tab ends
+// both. The backend caps the borrowed token at an hour
+// (backend/app/core/security.py).
+const IMPERSONATION_KEY = "handpikd_impersonation";
+
+export type Impersonation = {
+  // Who is being viewed as, for the top-bar banner.
+  name: string;
+  adminToken: string;
+  adminRole: string;
+};
+
+export function getImpersonation(): Impersonation | null {
+  const raw = sessionStore().getItem(IMPERSONATION_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Impersonation;
+  } catch {
+    return null;
+  }
+}
+
+export function startImpersonation(token: string, role: string, name: string) {
+  const adminToken = getAccessToken();
+  const adminRole = getUserRole();
+  if (!adminToken || !adminRole) return;
+  sessionStore().setItem(IMPERSONATION_KEY, JSON.stringify({ name, adminToken, adminRole }));
+  setAccessToken(token);
+  setUserRole(role);
+}
+
+// Puts the Administrator's own session back. Returns false when there was
+// nothing to stop.
+export function stopImpersonation(): boolean {
+  const impersonation = getImpersonation();
+  if (!impersonation) return false;
+  clearImpersonation();
+  setAccessToken(impersonation.adminToken);
+  setUserRole(impersonation.adminRole);
+  return true;
+}
+
+function clearImpersonation() {
+  window.sessionStorage.removeItem(IMPERSONATION_KEY);
+  window.localStorage.removeItem(IMPERSONATION_KEY);
+}
+
 export function clearSession() {
   clearAccessToken();
   clearUserRole();
+  clearImpersonation();
 }

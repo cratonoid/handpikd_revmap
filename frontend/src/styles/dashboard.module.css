@@ -6309,3 +6309,74 @@ select.formInput:disabled {
     font-size: 0.62rem;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   "View as" (components/admin/view-as-menu.tsx)
+   --------------------------------------------------------------------------- */
+.viewAsSelect {
+  max-width: 12rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background-color: transparent;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-charcoal);
+  cursor: pointer;
+}
+
+.viewAsSelect:focus-visible {
+  outline: 2px solid var(--color-charcoal);
+  outline-offset: 2px;
+}
+
+.viewAsError {
+  font-size: 0.75rem;
+  color: #b42318;
+}
+
+/* Loud on purpose: everything on screen, and anything saved, is as this user. */
+.impersonationBanner {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background-color: #fef0c7;
+  border: 1px solid #f79009;
+  padding: 0.3rem 0.4rem 0.3rem 0.85rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #7a2e0e;
+}
+
+.impersonationLabel {
+  overflow: hidden;
+  max-width: 14rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.impersonationStop {
+  border-radius: 9999px;
+  background-color: #7a2e0e;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.impersonationStop:focus-visible {
+  outline: 2px solid #7a2e0e;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .viewAsSelect {
+    max-width: 7.5rem;
+  }
+
+  .impersonationLabel {
+    max-width: 7rem;
+  }
+}

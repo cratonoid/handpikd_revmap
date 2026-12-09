@@ -15,13 +15,24 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(password.encode("utf-8"), hashed_password.encode("utf-8"))
 
 
-def create_access_token(user_id: int, role: str) -> str:
+# How long an Administrator's "view as" session lasts before they have to
+# pick the user again (see routes/authentication.py's impersonate).
+IMPERSONATION_MINUTES = 60
+
+
+def create_access_token(user_id: int, role: str, impersonator_id: int | None = None) -> str:
     now = datetime.now(timezone.utc)
-    expire = now + timedelta(minutes=settings.jwt_expire_minutes)
+    minutes = settings.jwt_expire_minutes
     # `iat` lets a restore end every session that predates it (see
     # services/restore_epoch.py): user ids come back from the backup, so an
     # older token's `sub` may now name somebody else.
-    payload = {"sub": str(user_id), "role": role, "iat": now, "exp": expire}
+    payload: dict = {"sub": str(user_id), "role": role, "iat": now}
+    if impersonator_id is not None:
+        # `imp` names the Administrator acting as `sub`; api/deps.py checks on
+        # every request that they still are one.
+        payload["imp"] = str(impersonator_id)
+        minutes = min(minutes, IMPERSONATION_MINUTES)
+    payload["exp"] = now + timedelta(minutes=minutes)
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 

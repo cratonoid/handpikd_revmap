@@ -31,7 +31,7 @@ export function resolveMediaUrl(path: string): string {
     : `${MEDIA_BASE_URL}${path}`;
 }
 
-import { clearSession, getAccessToken } from "@/lib/auth";
+import { clearSession, getAccessToken, stopImpersonation } from "@/lib/auth";
 
 // ---------------------------------------------------------------------------
 // apiFetch — the one place every backend request should go through
@@ -63,9 +63,13 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
 
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
 
-  if (response.status === 401 && token) {
-    clearSession();
-    if (typeof window !== "undefined") {
+  if (response.status === 401 && token && typeof window !== "undefined") {
+    // A "view as" session that expired (or whose Administrator lost the
+    // role) drops back to the Administrator's own session, not the login page.
+    if (stopImpersonation()) {
+      window.location.assign("/admin");
+    } else {
+      clearSession();
       window.location.assign("/login");
     }
   }
