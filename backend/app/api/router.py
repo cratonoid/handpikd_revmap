@@ -24,6 +24,7 @@ from app.api.routes import (
     notifications,
     orders,
     payslips,
+    employees,
     personal_details,
     price_lists,
     printing_orders,
@@ -56,6 +57,7 @@ api_router.include_router(expenses.router)
 api_router.include_router(database_contacts.router)
 api_router.include_router(emails.router)
 api_router.include_router(payslips.router)
+api_router.include_router(employees.router)
 api_router.include_router(campaigns.router)
 api_router.include_router(categories.router)
 api_router.include_router(vendors.router)

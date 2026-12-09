@@ -19,9 +19,18 @@ from beanie import Document
 class LeaveType(str, Enum):
     casual = "casual"
     sick = "sick"
+    # Working, just not from the office: shown apart on the calendar and not
+    # counted as "off".
+    work_from_home = "work_from_home"
+    # No longer offered (APPLICABLE_LEAVE_TYPES); kept so requests made with
+    # them before still load.
     earned = "earned"
     unpaid = "unpaid"
     other = "other"
+
+
+# The types someone can apply for today.
+APPLICABLE_LEAVE_TYPES = (LeaveType.casual, LeaveType.sick, LeaveType.work_from_home)
 
 
 class LeaveStatus(str, Enum):

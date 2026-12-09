@@ -12,7 +12,7 @@ import styles from "@/styles/dashboard.module.css";
 
 type Tab = "holidays";
 
-const TABS: { value: Tab; label: string }[] = [{ value: "holidays", label: "Holiday calendar" }];
+const TABS: { value: Tab; label: string }[] = [{ value: "holidays", label: "Occasion calendar" }];
 
 export function InformationPageClient() {
   const [tab, setTab] = useState<Tab>("holidays");

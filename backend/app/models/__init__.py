@@ -113,7 +113,13 @@ from app.models.push_subscription import PushSubscription
 from app.models.work_story_id_counter import WorkStoryIdCounter
 from app.models.work_group import WorkGroup
 from app.models.tracking_link import TrackingLink, TrackingSnapshot, TrackingState
-from app.models.leave_request import LeaveRequest, LeaveStatus, LeaveType
+from app.models.company_holiday import CompanyHoliday
+from app.models.company_holiday_id_counter import CompanyHolidayIdCounter
+from app.models.employee import Employee, PayLine
+from app.models.employee_id_counter import EmployeeIdCounter
+from app.models.leave_request import APPLICABLE_LEAVE_TYPES, LeaveRequest, LeaveStatus, LeaveType
+from app.models.salary_disbursement import SalaryDisbursement
+from app.models.salary_disbursement_id_counter import SalaryDisbursementIdCounter
 from app.models.leave_request_id_counter import LeaveRequestIdCounter
 from app.models.work_group_id_counter import WorkGroupIdCounter
 from app.models.ticket_id_counter import TicketIdCounter
@@ -267,6 +273,14 @@ __all__ = [
     "TrackingLink",
     "LeaveRequest",
     "LeaveRequestIdCounter",
+    "APPLICABLE_LEAVE_TYPES",
+    "CompanyHoliday",
+    "CompanyHolidayIdCounter",
+    "Employee",
+    "EmployeeIdCounter",
+    "PayLine",
+    "SalaryDisbursement",
+    "SalaryDisbursementIdCounter",
     "LeaveStatus",
     "LeaveType",
     "TrackingSnapshot",

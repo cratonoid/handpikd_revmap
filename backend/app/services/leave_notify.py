@@ -24,7 +24,10 @@ _running_tasks: set[asyncio.Task] = set()
 
 
 def leave_type_label(leave: LeaveRequest) -> str:
-    return leave.leave_type.value.capitalize()
+    """"Casual leave", "Sick leave", "Work from home"."""
+    if leave.leave_type.value == "work_from_home":
+        return "Work from home"
+    return f"{leave.leave_type.value.capitalize()} leave"
 
 
 def describe_dates(leave: LeaveRequest) -> str:
@@ -66,14 +69,14 @@ def _email_in_background(recipients: list[tuple[str, str]], subject: str, lines:
 
 async def leave_requested(leave: LeaveRequest, applicant_name: str, approvers: list[tuple[str, str]]) -> None:
     title = f"{applicant_name} applied for leave"
-    body = f"{leave_type_label(leave)} leave, {describe_dates(leave)}"
+    body = f"{leave_type_label(leave)}, {describe_dates(leave)}"
     # Section-wide: every approver sees it on their bell.
     await notify("leave.requested", title, Section.leave, body=body, link=LEAVE_PAGE_PATH)
     _email_in_background(
         approvers,
         f"Leave request: {applicant_name}, {describe_dates(leave)}",
         [
-            f"{applicant_name} has applied for {leave_type_label(leave).lower()} leave: {describe_dates(leave)}.",
+            f"{applicant_name} has applied for {leave_type_label(leave).lower()}: {describe_dates(leave)}.",
             f"Reason: {leave.reason}" if leave.reason else "",
             "It's waiting for approval.",
         ],
@@ -83,7 +86,7 @@ async def leave_requested(leave: LeaveRequest, applicant_name: str, approvers: l
 async def leave_decided(leave: LeaveRequest, applicant: tuple[str, str], approved: bool) -> None:
     verdict = "approved" if approved else "rejected"
     title = f"Your leave was {verdict}"
-    body = f"{leave_type_label(leave)} leave, {describe_dates(leave)}"
+    body = f"{leave_type_label(leave)}, {describe_dates(leave)}"
     await notify(
         f"leave.{verdict}",
         title,
@@ -97,7 +100,7 @@ async def leave_decided(leave: LeaveRequest, applicant: tuple[str, str], approve
         f"Leave {verdict}: {describe_dates(leave)}",
         [
             f"Hi {applicant[0].split()[0] if applicant[0].split() else applicant[0]},",
-            f"Your {leave_type_label(leave).lower()} leave for {describe_dates(leave)} was {verdict}"
+            f"Your {leave_type_label(leave).lower()} request for {describe_dates(leave)} was {verdict}"
             + (f" by {leave.decided_by}." if leave.decided_by else "."),
             f"Note: {leave.decision_note}" if leave.decision_note else "",
         ],
@@ -106,7 +109,7 @@ async def leave_decided(leave: LeaveRequest, applicant: tuple[str, str], approve
 
 async def approved_leave_cancelled(leave: LeaveRequest, applicant_name: str, approvers: list[tuple[str, str]]) -> None:
     title = f"{applicant_name} cancelled approved leave"
-    body = f"{leave_type_label(leave)} leave, {describe_dates(leave)}"
+    body = f"{leave_type_label(leave)}, {describe_dates(leave)}"
     await notify("leave.cancelled", title, Section.leave, body=body, link=LEAVE_PAGE_PATH)
     _email_in_background(
         approvers,

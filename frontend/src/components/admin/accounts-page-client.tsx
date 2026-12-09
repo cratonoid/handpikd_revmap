@@ -24,8 +24,12 @@
 // range over, so it loads and saves on its own (accounts-expenses-tab.tsx)
 // and the range bar is hidden while it's open rather than shown doing
 // nothing.
+//
+// Employees (accounts-employees-tab.tsx) works the same way, and only
+// Administrators see it: it holds salaries.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/button";
+import { AccountsEmployeesTab } from "@/components/admin/accounts-employees-tab";
 import { AccountsExpensesTab } from "@/components/admin/accounts-expenses-tab";
 import { AccountsOverviewTab } from "@/components/admin/accounts-overview-tab";
 import { AccountsReceivablesTab } from "@/components/admin/accounts-receivables-tab";
@@ -43,17 +47,19 @@ import {
   type DateRange,
   type DateRangePresetKey,
 } from "@/lib/accounts";
+import { fetchMyAccess } from "@/lib/access";
 import styles from "@/styles/dashboard.module.css";
 
-type Tab = "overview" | "receivables" | "tax" | "expenses";
-// The tabs the date range applies to — everything but Expenses.
-type RangeTab = Exclude<Tab, "expenses">;
+type Tab = "overview" | "receivables" | "tax" | "expenses" | "employees";
+// The tabs the date range applies to — everything but Expenses and Employees.
+type RangeTab = Exclude<Tab, "expenses" | "employees">;
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "Overview & P&L" },
   { key: "receivables", label: "Receivables" },
   { key: "tax", label: "GST summary" },
   { key: "expenses", label: "Expenses" },
+  { key: "employees", label: "Employees" },
 ];
 
 // One cache entry per tab, remembering which range produced it so a stale
@@ -67,6 +73,14 @@ const DEFAULT_PRESET: Exclude<DateRangePresetKey, "custom"> = "this_fy";
 
 export function AccountsPageClient() {
   const [tab, setTab] = useState<Tab>("overview");
+  // Employees is for Administrators only (their role grants every section).
+  const [isAdministrator, setIsAdministrator] = useState(false);
+
+  useEffect(() => {
+    fetchMyAccess()
+      .then((access) => setIsAdministrator(access.sections === null))
+      .catch(() => {});
+  }, []);
 
   // The range the tabs actually query. `draft*` are what the inputs hold
   // before Apply — see the note above on why they're separate.
@@ -86,7 +100,7 @@ export function AccountsPageClient() {
   // since moved away from is discarded instead of overwriting the new one.
   const requestRef = useRef(0);
 
-  const rangeTab: RangeTab | null = tab === "expenses" ? null : tab;
+  const rangeTab: RangeTab | null = tab === "expenses" || tab === "employees" ? null : tab;
   const entry = rangeTab === null ? undefined : cache[rangeTab];
   const isCurrent =
     entry !== undefined && entry.range.startDate === range.startDate && entry.range.endDate === range.endDate;
@@ -171,7 +185,7 @@ export function AccountsPageClient() {
       <div className={styles.pageHeaderWithTabs}>
         <h1 className={styles.pageHeading}>Accounts</h1>
         <div className={styles.viewToggle} role="tablist" aria-label="Accounts section">
-          {TABS.map((option) => (
+          {TABS.filter((option) => option.key !== "employees" || isAdministrator).map((option) => (
             <button
               key={option.key}
               type="button"
@@ -256,6 +270,8 @@ export function AccountsPageClient() {
             <>
               Showing <strong>{rangeSummary}</strong>
             </>
+          ) : tab === "employees" ? (
+            "Employees, their monthly salaries and payslips"
           ) : (
             "All expenses, regardless of the date range"
           )}
@@ -264,7 +280,9 @@ export function AccountsPageClient() {
 
       {/* Errors replace the body, since a partial figure is worse than none —
           an admin reading "₹0 revenue" from a failed request would act on it. */}
-      {rangeTab === null ? (
+      {tab === "employees" ? (
+        <AccountsEmployeesTab />
+      ) : rangeTab === null ? (
         <AccountsExpensesTab />
       ) : error ? (
         <div className={styles.placeholderCard}>

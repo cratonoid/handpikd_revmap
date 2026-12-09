@@ -6,24 +6,41 @@
 # Administrator role has implicitly; an approver can't decide their own
 # request unless they are an Administrator, since nobody sits above them.
 #
+# Administrators mark company holidays, which everyone sees on the calendar.
+# Sundays and those holidays aren't counted as leave days.
+#
 # Approvers are told about new requests (and cancelled approved ones) on the
 # bell and by email; the applicant hears back the same way. See
 # services/leave_notify.py.
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from beanie.operators import In
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.deps import get_allowed_sections, require_section, require_staff
-from app.models import LeaveRequest, LeaveRequestIdCounter, LeaveStatus, Section, User, UserRole
+from app.api.deps import get_allowed_sections, require_administrator, require_section, require_staff
+from app.models import (
+    CompanyHoliday,
+    CompanyHolidayIdCounter,
+    LeaveRequest,
+    LeaveRequestIdCounter,
+    LeaveStatus,
+    LeaveType,
+    Section,
+    User,
+    UserRole,
+)
 from app.schemas.leave import (
+    AddHolidayRequest,
     ApplyLeaveRequest,
     CalendarLeaveItem,
     DecideLeaveRequest,
+    HolidayItem,
     LeaveAccessResponse,
     LeaveIdRequest,
     LeaveItem,
     LeaveMessageResponse,
+    LeaveTodayResponse,
+    TodayPerson,
 )
 from app.services import leave_notify
 from app.services.counters import get_next_id
@@ -43,11 +60,34 @@ def _midnight(day: date) -> datetime:
     return datetime.combine(day, time.min)
 
 
-def leave_days(start: date, end: date, half_day: bool) -> float:
-    """Calendar days the leave covers, both ends included; 0.5 for a half day."""
+SUNDAY = 6  # date.weekday()
+
+
+def leave_days(start: date, end: date, half_day: bool, holidays: set[date] | frozenset[date] = frozenset()) -> float:
+    """Working days the leave covers, both ends included: Sundays and company
+    holidays don't count. 0.5 for a half day."""
+    days = sum(
+        1
+        for offset in range((end - start).days + 1)
+        if (day := start + timedelta(days=offset)).weekday() != SUNDAY and day not in holidays
+    )
     if half_day:
-        return 0.5
-    return float((end - start).days + 1)
+        return 0.5 if days else 0.0
+    return float(days)
+
+
+async def holiday_dates(start: date, end: date) -> set[date]:
+    holidays = await CompanyHoliday.find(
+        CompanyHoliday.date >= _midnight(start),
+        CompanyHoliday.date <= _midnight(end),
+    ).to_list()
+    return {holiday.date.date() for holiday in holidays}
+
+
+async def _holidays_for(leaves: list[LeaveRequest]) -> set[date]:
+    if not leaves:
+        return set()
+    return await holiday_dates(min(leave.start_date for leave in leaves).date(), max(leave.end_date for leave in leaves).date())
 
 
 def display_name(user: User | None) -> str:
@@ -82,7 +122,7 @@ async def _users_by_id(user_ids: set[int]) -> dict[int, User]:
     return {user.id: user for user in await User.find(In(User.id, sorted(user_ids))).to_list()}
 
 
-def _to_item(leave: LeaveRequest, users: dict[int, User]) -> LeaveItem:
+def _to_item(leave: LeaveRequest, users: dict[int, User], holidays: set[date]) -> LeaveItem:
     start, end = leave.start_date.date(), leave.end_date.date()
     return LeaveItem(
         id=leave.id,
@@ -92,7 +132,7 @@ def _to_item(leave: LeaveRequest, users: dict[int, User]) -> LeaveItem:
         start_date=start,
         end_date=end,
         half_day=leave.half_day,
-        days=leave_days(start, end, leave.half_day),
+        days=leave_days(start, end, leave.half_day, holidays),
         reason=leave.reason,
         status=leave.status,
         created_at=leave.created_at,
@@ -123,7 +163,11 @@ async def _get_or_404(leave_id: int) -> LeaveRequest:
 
 @router.get("/access", response_model=LeaveAccessResponse)
 async def get_leave_access(user: User | None = Depends(require_staff)) -> LeaveAccessResponse:
-    return LeaveAccessResponse(can_approve=await can_approve(user), can_apply=user is not None)
+    return LeaveAccessResponse(
+        can_approve=await can_approve(user),
+        can_apply=user is not None,
+        can_manage_holidays=await _is_administrator(user),
+    )
 
 
 @router.get("/mine", response_model=list[LeaveItem])
@@ -131,7 +175,8 @@ async def get_my_leave(user: User | None = Depends(require_staff)) -> list[Leave
     if user is None:
         return []
     leaves = await LeaveRequest.find(LeaveRequest.user_id == user.id).sort(-LeaveRequest.start_date).to_list()
-    return [_to_item(leave, {user.id: user}) for leave in leaves]
+    holidays = await _holidays_for(leaves)
+    return [_to_item(leave, {user.id: user}, holidays) for leave in leaves]
 
 
 @router.post("/apply", response_model=LeaveItem)
@@ -141,6 +186,12 @@ async def apply_for_leave(
 ) -> LeaveItem:
     user = _require_login(current_user)
     start, end = _midnight(payload.start_date), _midnight(payload.end_date)
+    holidays = await holiday_dates(payload.start_date, payload.end_date)
+    if leave_days(payload.start_date, payload.end_date, payload.half_day, holidays) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="these dates are all Sundays or company holidays, so there's nothing to apply for",
+        )
 
     clash = await LeaveRequest.find(
         LeaveRequest.user_id == user.id,
@@ -168,7 +219,7 @@ async def apply_for_leave(
     )
     await leave.insert()
     await leave_notify.leave_requested(leave, display_name(user), await _approver_recipients(user.id))
-    return _to_item(leave, {user.id: user})
+    return _to_item(leave, {user.id: user}, holidays)
 
 
 @router.post("/cancel", response_model=LeaveItem)
@@ -197,7 +248,7 @@ async def cancel_leave(
     await leave.save()
     if was_approved:
         await leave_notify.approved_leave_cancelled(leave, display_name(user), await _approver_recipients(user.id))
-    return _to_item(leave, {user.id: user})
+    return _to_item(leave, {user.id: user}, await _holidays_for([leave]))
 
 
 @router.get("/calendar", response_model=list[CalendarLeaveItem])
@@ -228,6 +279,7 @@ async def get_leave_calendar(
             end_date=leave.end_date.date(),
             half_day=leave.half_day,
             status=leave.status,
+            work_from_home=leave.leave_type == LeaveType.work_from_home,
             leave_type=leave.leave_type if approver else None,
         )
         for leave in sorted(leaves, key=lambda leave: (leave.start_date, leave.id))
@@ -245,7 +297,8 @@ async def get_leave_requests(
     leaves = await query.sort(-LeaveRequest.start_date).limit(500).to_list()
     leaves.sort(key=lambda leave: leave.status != LeaveStatus.pending)
     users = await _users_by_id({leave.user_id for leave in leaves})
-    return [_to_item(leave, users) for leave in leaves]
+    holidays = await _holidays_for(leaves)
+    return [_to_item(leave, users, holidays) for leave in leaves]
 
 
 @router.post("/decide", response_model=LeaveItem)
@@ -281,4 +334,87 @@ async def decide_leave(
     await leave_notify.leave_decided(
         leave, (display_name(applicant), applicant.mail if applicant else ""), payload.approve
     )
-    return _to_item(leave, {applicant.id: applicant} if applicant else {})
+    return _to_item(leave, {applicant.id: applicant} if applicant else {}, await _holidays_for([leave]))
+
+
+# ---------------------------------------------------------------------------
+# Today, and company holidays
+# ---------------------------------------------------------------------------
+
+
+@router.get("/today", response_model=LeaveTodayResponse)
+async def get_leave_today(user: User | None = Depends(require_staff)) -> LeaveTodayResponse:
+    day = today()
+    midnight = _midnight(day)
+    holiday = await CompanyHoliday.find_one(CompanyHoliday.date == midnight)
+    leaves = await LeaveRequest.find(
+        LeaveRequest.status == LeaveStatus.approved,
+        LeaveRequest.start_date <= midnight,
+        LeaveRequest.end_date >= midnight,
+    ).to_list()
+    users = await _users_by_id({leave.user_id for leave in leaves})
+    people = [
+        TodayPerson(
+            user_id=leave.user_id,
+            user_name=display_name(users.get(leave.user_id)),
+            half_day=leave.half_day,
+            work_from_home=leave.leave_type == LeaveType.work_from_home,
+        )
+        for leave in sorted(leaves, key=lambda leave: leave.id)
+    ]
+    return LeaveTodayResponse(
+        date=day,
+        is_sunday=day.weekday() == SUNDAY,
+        holiday=holiday.name if holiday else None,
+        people=people,
+        me=next((person for person in people if user is not None and person.user_id == user.id), None),
+    )
+
+
+@router.get("/holidays", response_model=list[HolidayItem])
+async def get_holidays(
+    year: int = Query(ge=2000, le=2100),
+    _: User | None = Depends(require_staff),
+) -> list[HolidayItem]:
+    holidays = await CompanyHoliday.find(
+        CompanyHoliday.date >= _midnight(date(year, 1, 1)),
+        CompanyHoliday.date <= _midnight(date(year, 12, 31)),
+    ).sort(+CompanyHoliday.date).to_list()
+    return [HolidayItem(id=holiday.id, date=holiday.date.date(), name=holiday.name) for holiday in holidays]
+
+
+@router.post("/holidays/add", response_model=HolidayItem)
+async def add_holiday(
+    payload: AddHolidayRequest,
+    user: User | None = Depends(require_administrator),
+) -> HolidayItem:
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="give the holiday a name")
+    existing = await CompanyHoliday.find_one(CompanyHoliday.date == _midnight(payload.date))
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{payload.date.strftime('%d/%m/%Y')} is already a holiday ({existing.name})",
+        )
+    holiday = CompanyHoliday(
+        id=await get_next_id(CompanyHolidayIdCounter, "next_company_holiday_id", CompanyHoliday),
+        date=_midnight(payload.date),
+        name=name,
+        created_by=display_name(user) if user is not None else "",
+        created_at=_now(),
+    )
+    await holiday.insert()
+    return HolidayItem(id=holiday.id, date=payload.date, name=holiday.name)
+
+
+@router.post("/holidays/remove", response_model=LeaveMessageResponse)
+async def remove_holiday(
+    payload: LeaveIdRequest,
+    _: User | None = Depends(require_administrator),
+) -> LeaveMessageResponse:
+    holiday = await CompanyHoliday.get(payload.id)
+    if holiday is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="holiday not found")
+    await holiday.delete()
+    return LeaveMessageResponse(message=f"{holiday.name} removed")

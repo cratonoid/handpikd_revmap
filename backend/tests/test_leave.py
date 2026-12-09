@@ -14,6 +14,15 @@ from app.models import LeaveStatus, LeaveType
 from app.schemas.leave import ApplyLeaveRequest, DecideLeaveRequest, LeaveIdRequest
 
 
+@pytest.fixture(autouse=True)
+def _no_company_holidays(monkeypatch):
+    # The routes look company holidays up to count leave days; none here.
+    async def no_holidays(start, end):
+        return set()
+
+    monkeypatch.setattr(leave_routes, "holiday_dates", no_holidays)
+
+
 def _apply(**overrides) -> ApplyLeaveRequest:
     fields = dict(leave_type=LeaveType.casual, start_date=date(2026, 12, 14), end_date=date(2026, 12, 16))
     fields.update(overrides)
@@ -27,6 +36,26 @@ def test_days_count_both_ends():
     assert leave_routes.leave_days(date(2026, 12, 14), date(2026, 12, 16), False) == 3.0
     assert leave_routes.leave_days(date(2026, 12, 14), date(2026, 12, 14), False) == 1.0
     assert leave_routes.leave_days(date(2026, 12, 14), date(2026, 12, 14), True) == 0.5
+
+
+def test_sundays_and_company_holidays_are_not_leave_days():
+    # Mon 14 Dec 2026 to Mon 21 Dec: 8 calendar days, one Sunday (20th).
+    assert leave_routes.leave_days(date(2026, 12, 14), date(2026, 12, 21), False) == 7.0
+    assert leave_routes.leave_days(date(2026, 12, 14), date(2026, 12, 21), False, {date(2026, 12, 15)}) == 6.0
+    # Only a Sunday, or only a holiday: nothing to take.
+    assert leave_routes.leave_days(date(2026, 12, 20), date(2026, 12, 20), False) == 0.0
+    assert leave_routes.leave_days(date(2026, 12, 25), date(2026, 12, 25), True, {date(2026, 12, 25)}) == 0.0
+
+
+@pytest.mark.parametrize("leave_type", [LeaveType.casual, LeaveType.sick, LeaveType.work_from_home])
+def test_can_apply_for_the_current_types(leave_type):
+    assert _apply(leave_type=leave_type).leave_type == leave_type
+
+
+@pytest.mark.parametrize("leave_type", [LeaveType.earned, LeaveType.unpaid, LeaveType.other])
+def test_retired_types_can_no_longer_be_applied_for(leave_type):
+    with pytest.raises(ValidationError):
+        _apply(leave_type=leave_type)
 
 
 def test_a_leave_cant_end_before_it_starts():

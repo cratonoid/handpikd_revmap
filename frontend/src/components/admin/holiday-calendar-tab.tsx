@@ -42,7 +42,7 @@ export function HolidayCalendarTab() {
         if (!cancelled) setEvents(sortEvents(data));
       })
       .catch((err) => {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Failed to load the holiday calendar");
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Failed to load the occasion calendar");
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);

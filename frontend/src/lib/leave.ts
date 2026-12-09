@@ -6,20 +6,24 @@
 // plain "YYYY-MM-DD" strings both ways, end date inclusive.
 import { apiFetch } from "@/lib/api";
 
-export type LeaveType = "casual" | "sick" | "earned" | "unpaid" | "other";
+// earned/unpaid/other can no longer be applied for; past requests keep them.
+export type LeaveType = "casual" | "sick" | "work_from_home" | "earned" | "unpaid" | "other";
 export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
 
 export const LEAVE_TYPE_OPTIONS: { value: LeaveType; label: string }[] = [
   { value: "casual", label: "Casual" },
   { value: "sick", label: "Sick" },
-  { value: "earned", label: "Earned" },
-  { value: "unpaid", label: "Unpaid" },
-  { value: "other", label: "Other" },
+  { value: "work_from_home", label: "Work from home" },
 ];
 
-export const LEAVE_TYPE_LABEL: Record<LeaveType, string> = Object.fromEntries(
-  LEAVE_TYPE_OPTIONS.map((option) => [option.value, option.label]),
-) as Record<LeaveType, string>;
+export const LEAVE_TYPE_LABEL: Record<LeaveType, string> = {
+  casual: "Casual",
+  sick: "Sick",
+  work_from_home: "Work from home",
+  earned: "Earned",
+  unpaid: "Unpaid",
+  other: "Other",
+};
 
 export const LEAVE_STATUS_LABEL: Record<LeaveStatus, string> = {
   pending: "Pending",
@@ -53,11 +57,26 @@ export type CalendarLeave = {
   endDate: string;
   halfDay: boolean;
   status: LeaveStatus;
+  workFromHome: boolean;
   // Only sent to approvers.
   leaveType: LeaveType | null;
 };
 
-export type LeaveAccess = { canApprove: boolean; canApply: boolean };
+export type LeaveAccess = { canApprove: boolean; canApply: boolean; canManageHolidays: boolean };
+
+export type Holiday = { id: number; date: string; name: string };
+
+export type TodayPerson = { userId: number; userName: string; halfDay: boolean; workFromHome: boolean };
+
+export type LeaveToday = {
+  date: string;
+  isSunday: boolean;
+  holiday: string | null;
+  people: TodayPerson[];
+  me: TodayPerson | null;
+};
+
+type TodayPersonResponse = { user_id: number; user_name: string; half_day: boolean; work_from_home: boolean };
 
 type LeaveItemResponse = {
   id: number;
@@ -84,6 +103,7 @@ type CalendarLeaveResponse = {
   end_date: string;
   half_day: boolean;
   status: LeaveStatus;
+  work_from_home: boolean;
   leave_type: LeaveType | null;
 };
 
@@ -133,11 +153,11 @@ async function postJson<T>(path: string, payload: unknown, fallback: string): Pr
 }
 
 export async function fetchLeaveAccess(): Promise<LeaveAccess> {
-  const body = await getJson<{ can_approve: boolean; can_apply: boolean }>(
+  const body = await getJson<{ can_approve: boolean; can_apply: boolean; can_manage_holidays: boolean }>(
     "/admin/leave/access",
     "Couldn't load your leave access",
   );
-  return { canApprove: body.can_approve, canApply: body.can_apply };
+  return { canApprove: body.can_approve, canApply: body.can_apply, canManageHolidays: body.can_manage_holidays };
 }
 
 export async function fetchMyLeave(): Promise<Leave[]> {
@@ -161,8 +181,42 @@ export async function fetchLeaveCalendar(year: number, month: number): Promise<C
     endDate: item.end_date,
     halfDay: item.half_day,
     status: item.status,
+    workFromHome: item.work_from_home,
     leaveType: item.leave_type,
   }));
+}
+
+function toTodayPerson(item: TodayPersonResponse): TodayPerson {
+  return { userId: item.user_id, userName: item.user_name, halfDay: item.half_day, workFromHome: item.work_from_home };
+}
+
+export async function fetchLeaveToday(): Promise<LeaveToday> {
+  const body = await getJson<{
+    date: string;
+    is_sunday: boolean;
+    holiday: string | null;
+    people: TodayPersonResponse[];
+    me: TodayPersonResponse | null;
+  }>("/admin/leave/today", "Couldn't load who is off today");
+  return {
+    date: body.date,
+    isSunday: body.is_sunday,
+    holiday: body.holiday,
+    people: body.people.map(toTodayPerson),
+    me: body.me ? toTodayPerson(body.me) : null,
+  };
+}
+
+export async function fetchHolidays(year: number): Promise<Holiday[]> {
+  return getJson<Holiday[]>(`/admin/leave/holidays?year=${year}`, "Couldn't load the holidays");
+}
+
+export async function addHoliday(date: string, name: string): Promise<Holiday> {
+  return postJson<Holiday>("/admin/leave/holidays/add", { date, name }, "Couldn't add the holiday.");
+}
+
+export async function removeHoliday(id: number): Promise<void> {
+  await postJson<{ message: string }>("/admin/leave/holidays/remove", { id }, "Couldn't remove the holiday.");
 }
 
 export type ApplyLeavePayload = {

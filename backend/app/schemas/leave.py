@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.models import LeaveStatus, LeaveType
+from app.models import APPLICABLE_LEAVE_TYPES, LeaveStatus, LeaveType
 
 
 class ApplyLeaveRequest(BaseModel):
@@ -14,6 +14,8 @@ class ApplyLeaveRequest(BaseModel):
 
     @model_validator(mode="after")
     def _check_dates(self) -> "ApplyLeaveRequest":
+        if self.leave_type not in APPLICABLE_LEAVE_TYPES:
+            raise ValueError("choose casual, sick or work from home")
         if self.end_date < self.start_date:
             raise ValueError("the leave can't end before it starts")
         if self.half_day and self.end_date != self.start_date:
@@ -62,12 +64,17 @@ class CalendarLeaveItem(BaseModel):
     end_date: date
     half_day: bool
     status: LeaveStatus
+    # Everyone sees whether it's work from home (working, just not in the
+    # office), so the calendar can show it apart from time off.
+    work_from_home: bool = False
     leave_type: LeaveType | None = None
 
 
 class LeaveAccessResponse(BaseModel):
     # Whether the caller may approve/reject (has the leave section).
     can_approve: bool
+    # Whether the caller may mark company holidays (Administrators only).
+    can_manage_holidays: bool = False
     # Whether the caller has a real login to apply with (False only when
     # auth is disabled locally).
     can_apply: bool
@@ -75,3 +82,33 @@ class LeaveAccessResponse(BaseModel):
 
 class LeaveMessageResponse(BaseModel):
     message: str
+
+
+class HolidayItem(BaseModel):
+    id: int
+    date: date
+    name: str
+
+
+class AddHolidayRequest(BaseModel):
+    date: date
+    name: str = Field(min_length=1, max_length=120)
+
+
+class TodayPerson(BaseModel):
+    user_id: int
+    user_name: str
+    half_day: bool
+    work_from_home: bool
+
+
+class LeaveTodayResponse(BaseModel):
+    """Who is off (or working from home) today, for the strip at the top of
+    the Leave page. Approved leave only."""
+
+    date: date
+    is_sunday: bool
+    holiday: str | None
+    people: list[TodayPerson]
+    # The caller's own approved leave today, if any.
+    me: TodayPerson | None

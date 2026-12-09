@@ -57,7 +57,7 @@ function toHolidayEvent(item: HolidayEventItem): HolidayEvent {
 
 export async function fetchHolidayEvents(): Promise<HolidayEvent[]> {
   const response = await apiFetch("/admin/information/get_holiday_events");
-  if (!response.ok) throw new Error("Failed to load the holiday calendar");
+  if (!response.ok) throw new Error("Failed to load the occasion calendar");
   const data: HolidayEventItem[] = await response.json();
   return data.map(toHolidayEvent);
 }

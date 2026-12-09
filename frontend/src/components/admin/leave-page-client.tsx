@@ -3,10 +3,14 @@
 // ---------------------------------------------------------------------------
 // <LeavePageClient> — /admin/leave
 // ---------------------------------------------------------------------------
-// Three tabs:
+// A "Today" strip on top: who is off or working from home today, and
+// whether today is a Sunday or company holiday. Then three tabs:
 //   - My leave: apply, and see/cancel your own requests. Everyone.
-//   - Team calendar: who is off each day of a month. Everyone sees approved
-//     leave; approvers also see pending requests (faded) and the type.
+//   - Team calendar: who is off each day of a month, colour-coded: Sundays
+//     and company holidays stand out, work from home has its own colour.
+//     Everyone sees approved leave; approvers also see pending requests
+//     (dashed) and the type. Below it, the year's company holidays, which
+//     Administrators add and remove.
 //   - Requests: approve or reject, with an optional note. Approvers only
 //     (the "leave" section, or the Administrator role).
 // The backend (routes/leave.py) enforces all of this; the tabs only follow it.
@@ -21,13 +25,19 @@ import {
   cancelLeave,
   decideLeave,
   describeLeaveDates,
+  addHoliday,
+  fetchHolidays,
   fetchLeaveAccess,
   fetchLeaveCalendar,
+  fetchLeaveToday,
+  removeHoliday,
   fetchLeaveRequests,
   fetchMyLeave,
   isoDate,
   type CalendarLeave,
+  type Holiday,
   type Leave,
+  type LeaveToday,
   type LeaveAccess,
   type LeaveStatus,
   type LeaveType,
@@ -63,7 +73,7 @@ export function LeavePageClient() {
   useEffect(() => {
     fetchLeaveAccess()
       .then(setAccess)
-      .catch(() => setAccess({ canApprove: false, canApply: true }));
+      .catch(() => setAccess({ canApprove: false, canApply: true, canManageHolidays: false }));
   }, []);
 
   const tabs: { value: Tab; label: string }[] = [
@@ -92,10 +102,81 @@ export function LeavePageClient() {
         </div>
       </div>
 
+      <TodayStrip />
+
       {tab === "mine" && <MyLeaveTab canApply={access?.canApply ?? true} />}
-      {tab === "calendar" && <TeamCalendarTab canApprove={access?.canApprove ?? false} />}
+      {tab === "calendar" && (
+        <TeamCalendarTab
+          canApprove={access?.canApprove ?? false}
+          canManageHolidays={access?.canManageHolidays ?? false}
+        />
+      )}
       {tab === "requests" && access?.canApprove && <RequestsTab />}
     </>
+  );
+}
+
+// --- Today ------------------------------------------------------------------------
+
+function TodayStrip() {
+  const [today, setToday] = useState<LeaveToday | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchLeaveToday()
+      .then((data) => {
+        if (!cancelled) setToday(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!today) return null;
+
+  const off = today.people.filter((person) => !person.workFromHome);
+  const remote = today.people.filter((person) => person.workFromHome);
+  const names = (people: typeof off) =>
+    people.map((person) => `${person.userName}${person.halfDay ? " (½ day)" : ""}`).join(", ");
+  const dayLabel = new Date(`${today.date}T00:00:00`).toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
+  return (
+    <section className={styles.leaveToday} aria-label="Today">
+      <div className={styles.leaveTodayHeading}>
+        <span className={styles.leaveTodayDate}>Today · {dayLabel}</span>
+        {today.holiday && <span className={styles.leaveTodayHoliday}>Company holiday: {today.holiday}</span>}
+        {!today.holiday && today.isSunday && <span className={styles.leaveTodaySunday}>Sunday</span>}
+      </div>
+      {today.me && (
+        <p className={styles.leaveTodayMe}>
+          {today.me.workFromHome
+            ? "You're working from home today."
+            : `You're on leave today${today.me.halfDay ? " (half day)" : ""}.`}
+        </p>
+      )}
+      <div className={styles.leaveTodayPeople}>
+        {off.length > 0 && (
+          <span>
+            <span className={`${styles.leaveLegendSwatch} ${styles.leaveChipOff}`} aria-hidden="true" />
+            Off: {names(off)}
+          </span>
+        )}
+        {remote.length > 0 && (
+          <span>
+            <span className={`${styles.leaveLegendSwatch} ${styles.leaveChipWfh}`} aria-hidden="true" />
+            Working from home: {names(remote)}
+          </span>
+        )}
+        {off.length === 0 && remote.length === 0 && !today.holiday && !today.isSunday && (
+          <span>Nobody is on leave today.</span>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -336,7 +417,15 @@ function MyLeaveTab({ canApply }: { canApply: boolean }) {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function TeamCalendarTab({ canApprove }: { canApprove: boolean }) {
+// The chip colour: work from home apart from time off, and for approvers
+// (who see the type) sick apart from the rest.
+function chipClass(leave: CalendarLeave): string {
+  if (leave.workFromHome) return styles.leaveChipWfh;
+  if (leave.leaveType === "sick") return styles.leaveChipSick;
+  return styles.leaveChipOff;
+}
+
+function TeamCalendarTab({ canApprove, canManageHolidays }: { canApprove: boolean; canManageHolidays: boolean }) {
   const [month, setMonth] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), index: now.getMonth() };
@@ -344,6 +433,22 @@ function TeamCalendarTab({ canApprove }: { canApprove: boolean }) {
   const [leaves, setLeaves] = useState<CalendarLeave[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [holidaysVersion, setHolidaysVersion] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchHolidays(month.year)
+      .then((items) => {
+        if (!cancelled) setHolidays(items);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [month.year, holidaysVersion]);
+
+  const holidayByDate = useMemo(() => new Map(holidays.map((holiday) => [holiday.date, holiday.name])), [holidays]);
 
   useEffect(() => {
     let cancelled = false;
@@ -400,11 +505,36 @@ function TeamCalendarTab({ canApprove }: { canApprove: boolean }) {
           Next →
         </Button>
       </div>
-      <p className={styles.pageSubtext}>
-        {canApprove
-          ? "Approved leave, with pending requests shown faded."
-          : "Approved leave across the team."}
-      </p>
+      <div className={styles.leaveLegend}>
+        <span>
+          <span className={`${styles.leaveLegendSwatch} ${styles.leaveChipOff}`} aria-hidden="true" />
+          On leave
+        </span>
+        {canApprove && (
+          <span>
+            <span className={`${styles.leaveLegendSwatch} ${styles.leaveChipSick}`} aria-hidden="true" />
+            Sick
+          </span>
+        )}
+        <span>
+          <span className={`${styles.leaveLegendSwatch} ${styles.leaveChipWfh}`} aria-hidden="true" />
+          Work from home
+        </span>
+        {canApprove && (
+          <span>
+            <span className={`${styles.leaveLegendSwatch} ${styles.leaveCalendarChipPending}`} aria-hidden="true" />
+            Pending
+          </span>
+        )}
+        <span>
+          <span className={`${styles.leaveLegendSwatch} ${styles.leaveLegendHoliday}`} aria-hidden="true" />
+          Company holiday
+        </span>
+        <span>
+          <span className={`${styles.leaveLegendSwatch} ${styles.leaveLegendSunday}`} aria-hidden="true" />
+          Sunday
+        </span>
+      </div>
       {error && (
         <p role="alert" className={styles.formError}>
           {error}
@@ -413,26 +543,47 @@ function TeamCalendarTab({ canApprove }: { canApprove: boolean }) {
 
       <div className={styles.leaveCalendarGrid} aria-busy={loading}>
         {WEEKDAYS.map((day) => (
-          <div key={day} className={styles.leaveCalendarWeekday}>
+          <div
+            key={day}
+            className={`${styles.leaveCalendarWeekday} ${day === "Sun" ? styles.leaveCalendarWeekdaySunday : ""}`}
+          >
             {day}
           </div>
         ))}
         {cells.map((day, position) => {
           if (day === null) return <div key={`blank-${position}`} className={styles.leaveCalendarBlank} />;
           const off = leaves.filter((leave) => leave.startDate <= day && leave.endDate >= day);
+          const holiday = holidayByDate.get(day);
+          // Monday-first grid, so Sunday is the last column.
+          const isSunday = position % 7 === 6;
+          const dayClasses = [
+            styles.leaveCalendarDay,
+            isSunday ? styles.leaveCalendarSunday : "",
+            holiday ? styles.leaveCalendarHoliday : "",
+            day === today ? styles.leaveCalendarToday : "",
+          ].join(" ");
           return (
-            <div
-              key={day}
-              className={`${styles.leaveCalendarDay} ${day === today ? styles.leaveCalendarToday : ""}`}
-            >
-              <span className={styles.leaveCalendarDate}>{Number(day.slice(8))}</span>
+            <div key={day} className={dayClasses}>
+              <span className={styles.leaveCalendarDate}>
+                {Number(day.slice(8))}
+                {day === today && <span className={styles.leaveCalendarTodayTag}>Today</span>}
+              </span>
+              {holiday && (
+                <span className={styles.leaveCalendarHolidayName} title={holiday}>
+                  {holiday}
+                </span>
+              )}
               {off.map((leave) => (
                 <span
                   key={leave.id}
-                  className={`${styles.leaveCalendarChip} ${leave.status === "pending" ? styles.leaveCalendarChipPending : ""}`}
+                  className={`${styles.leaveCalendarChip} ${chipClass(leave)} ${leave.status === "pending" ? styles.leaveCalendarChipPending : ""}`}
                   title={[
                     leave.userName,
-                    leave.leaveType ? `${LEAVE_TYPE_LABEL[leave.leaveType]} leave` : "",
+                    leave.workFromHome
+                      ? "work from home"
+                      : leave.leaveType
+                        ? `${LEAVE_TYPE_LABEL[leave.leaveType]} leave`
+                        : "on leave",
                     leave.halfDay ? "half day" : "",
                     leave.status === "pending" ? "pending approval" : "",
                   ]
@@ -440,6 +591,7 @@ function TeamCalendarTab({ canApprove }: { canApprove: boolean }) {
                     .join(" · ")}
                 >
                   {leave.userName}
+                  {leave.workFromHome ? " · WFH" : ""}
                   {leave.halfDay ? " (½)" : ""}
                 </span>
               ))}
@@ -450,7 +602,130 @@ function TeamCalendarTab({ canApprove }: { canApprove: boolean }) {
       {!loading && !error && leaves.length === 0 && (
         <p className={styles.pageSubtext}>Nobody is on leave this month.</p>
       )}
+
+      <HolidaysPanel
+        year={month.year}
+        holidays={holidays}
+        canManage={canManageHolidays}
+        onChanged={() => setHolidaysVersion((version) => version + 1)}
+      />
     </>
+  );
+}
+
+function HolidaysPanel({
+  year,
+  holidays,
+  canManage,
+  onChanged,
+}: {
+  year: number;
+  holidays: Holiday[];
+  canManage: boolean;
+  onChanged: () => void;
+}) {
+  const [date, setDate] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleAdd(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    if (!date || !name.trim()) return setError("Pick a date and give the holiday a name.");
+    setBusy(true);
+    try {
+      await addHoliday(date, name.trim());
+      setDate("");
+      setName("");
+      onChanged();
+    } catch (caught) {
+      setError(errorText(caught, "Couldn't add the holiday."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemove(holiday: Holiday) {
+    if (!window.confirm(`Remove ${holiday.name} (${describeLeaveDates({ startDate: holiday.date, endDate: holiday.date, halfDay: false })}) as a holiday?`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await removeHoliday(holiday.id);
+      onChanged();
+    } catch (caught) {
+      setError(errorText(caught, "Couldn't remove the holiday."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={styles.leaveHolidays} aria-labelledby="company-holidays-title">
+      <h2 id="company-holidays-title" className={styles.leaveCalendarTitle}>
+        Company holidays {year}
+      </h2>
+      {canManage && (
+        <form onSubmit={handleAdd} noValidate className={styles.leaveHolidayForm}>
+          <input
+            type="date"
+            aria-label="Holiday date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            className={styles.formInput}
+            disabled={busy}
+          />
+          <input
+            type="text"
+            aria-label="Holiday name"
+            placeholder="e.g. Diwali"
+            maxLength={120}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className={styles.formInput}
+            disabled={busy}
+          />
+          <Button type="submit" variant="primary" disabled={busy}>
+            Add holiday
+          </Button>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className={styles.formError}>
+          {error}
+        </p>
+      )}
+      {holidays.length === 0 ? (
+        <p className={styles.pageSubtext}>
+          No company holidays marked for {year} yet.{canManage ? " Add them above; everyone will see them here." : ""}
+        </p>
+      ) : (
+        <ul className={styles.leaveHolidayList}>
+          {holidays.map((holiday) => (
+            <li key={holiday.id} className={styles.leaveHolidayItem}>
+              <span className={styles.leaveHolidayDate}>
+                {new Date(`${holiday.date}T00:00:00`).toLocaleDateString("en-GB", {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                })}
+              </span>
+              <span>{holiday.name}</span>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => void handleRemove(holiday)}
+                  disabled={busy}
+                  className={`${styles.triggerButtonBase} ${styles.deleteTriggerButton}`}
+                >
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
