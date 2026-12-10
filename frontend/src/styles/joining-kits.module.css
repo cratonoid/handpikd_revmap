@@ -1,0 +1,416 @@
+/* =============================================================================
+   /joining-kits page styles (src/app/joining-kits/page.tsx,
+   src/components/joining-kits/joining-kits-gallery.tsx)
+   =============================================================================
+   Colours come from the theme variables in app/globals.css, as on the rest of
+   the marketing site. */
+
+/* --- Hero --------------------------------------------------------------- */
+
+.hero {
+  margin-inline: auto;
+  max-width: 48rem;
+  padding: 3.5rem 1.25rem 2rem;
+  text-align: center;
+}
+
+@media (min-width: 640px) {
+  .hero {
+    padding-top: 4.5rem;
+  }
+}
+
+.heroTitle {
+  margin-top: 1rem;
+  font-family: var(--font-display);
+  font-size: 1.875rem;
+  font-weight: 600;
+  color: var(--color-charcoal);
+}
+
+@media (min-width: 640px) {
+  .heroTitle {
+    font-size: 2.5rem;
+  }
+}
+
+.heroSubtitle {
+  margin-top: 1rem;
+  color: var(--color-ink);
+  line-height: 1.6;
+}
+
+.heroActions {
+  margin-top: 1.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+/* --- Gallery: filters --------------------------------------------------- */
+
+.gallery {
+  margin-inline: auto;
+  max-width: 76rem;
+  padding: 1rem 1.25rem 2rem;
+}
+
+@media (min-width: 640px) {
+  .gallery {
+    padding-inline: 2rem;
+  }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+}
+
+.filterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-charcoal);
+  background-color: var(--color-white);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    border-color 0.2s;
+}
+
+.filterChip:hover {
+  border-color: var(--color-charcoal);
+}
+
+.filterChipActive,
+.filterChipActive:hover {
+  border-color: var(--color-charcoal);
+  background-color: var(--color-charcoal);
+  color: var(--color-cream);
+}
+
+.filterCount {
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+/* --- Gallery: masonry grid --------------------------------------------- */
+
+/* CSS columns rather than grid: the photos are a mix of portrait and
+   landscape, and columns let each card keep its own height without gaps. */
+.grid {
+  columns: 1;
+  column-gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 640px) {
+  .grid {
+    columns: 2;
+  }
+}
+
+@media (min-width: 1024px) {
+  .grid {
+    columns: 3;
+  }
+}
+
+.card {
+  break-inside: avoid;
+  margin-bottom: 1.5rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  border-radius: 14px;
+  background-color: var(--color-white);
+  transition:
+    box-shadow 0.25s,
+    transform 0.25s;
+}
+
+.card:hover {
+  box-shadow: 0 12px 28px -16px rgb(0 0 0 / 0.35);
+  transform: translateY(-2px);
+}
+
+.cardPhotoButton {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.cardPhoto {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cardBody {
+  padding: 1rem 1.125rem 1.25rem;
+}
+
+.cardClient {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-red);
+}
+
+.cardTitle {
+  margin-top: 0.25rem;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--color-charcoal);
+}
+
+.itemList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itemChip {
+  border-radius: 9999px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.75rem;
+  color: var(--color-ink);
+  background-color: var(--color-cream);
+}
+
+.cardLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-charcoal);
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+
+.cardLinkIcon {
+  width: 1rem;
+  height: 1rem;
+  transition: transform 0.2s;
+}
+
+.cardLink:hover .cardLinkIcon {
+  transform: translateX(3px);
+}
+
+/* --- Full-size viewer --------------------------------------------------- */
+
+.viewerOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100; /* above the header (50) and floating inquiry button (45), like the catalogue lightbox */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3.5rem 1rem;
+  background-color: rgb(0 0 0 / 0.88);
+}
+
+.viewerFigure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: min(72rem, 100%);
+  max-height: 100%;
+  margin: 0;
+}
+
+.viewerPhoto {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 9rem);
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.viewerCaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  width: 100%;
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  color: var(--color-cream);
+}
+
+.viewerPosition {
+  opacity: 0.7;
+}
+
+.viewerClose,
+.viewerNav {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 9999px;
+  color: var(--color-white);
+  background-color: rgb(255 255 255 / 0.12);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.viewerClose:hover,
+.viewerNav:hover {
+  background-color: rgb(255 255 255 / 0.25);
+}
+
+.viewerClose svg,
+.viewerNav svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.viewerClose {
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.viewerNav {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.viewerPrev {
+  left: 0.75rem;
+}
+
+.viewerNext {
+  right: 0.75rem;
+}
+
+.viewerPrevIcon {
+  transform: scaleX(-1);
+}
+
+/* --- How it works ------------------------------------------------------- */
+
+.steps {
+  margin-inline: auto;
+  max-width: 64rem;
+  padding: 2.5rem 1.25rem;
+  text-align: center;
+}
+
+.sectionTitle {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--color-charcoal);
+}
+
+@media (min-width: 640px) {
+  .sectionTitle {
+    font-size: 1.875rem;
+  }
+}
+
+.stepList {
+  display: grid;
+  gap: 1.25rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+@media (min-width: 768px) {
+  .stepList {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.step {
+  padding: 1.25rem;
+  border-radius: 14px;
+  background-color: var(--color-cream-deep);
+}
+
+.stepNumber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  font-weight: 700;
+  color: var(--color-cream);
+  background-color: var(--color-charcoal);
+}
+
+.stepTitle {
+  margin-top: 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--color-charcoal);
+}
+
+.stepText {
+  margin-top: 0.35rem;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--color-ink);
+}
+
+.stepsNote {
+  margin-top: 1.25rem;
+  font-size: 0.875rem;
+  color: var(--color-ink);
+}
+
+.inlineLink {
+  font-weight: 600;
+  color: var(--color-charcoal);
+  text-decoration: underline;
+  text-underline-offset: 0.15rem;
+}
+
+/* --- Closing CTA -------------------------------------------------------- */
+
+.closingCta {
+  margin-inline: auto;
+  max-width: 56rem;
+  padding: 2rem 1.25rem 4.5rem;
+  text-align: center;
+}
+
+.closingText {
+  margin-top: 0.75rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  color: var(--color-ink);
+  line-height: 1.6;
+}

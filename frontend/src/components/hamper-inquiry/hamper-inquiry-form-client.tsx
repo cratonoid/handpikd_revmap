@@ -146,6 +146,15 @@ export function HamperInquiryFormClient() {
   const [budgetPerItem, setBudgetPerItem] = useState("");
   const [detailsError, setDetailsError] = useState<string | null>(null);
 
+  // Pre-fill the occasion from ?occasion=… (the /joining-kits page's "Get a
+  // quote" links). Read after mount, so the server render and the first
+  // client render agree.
+  useEffect(() => {
+    const fromLink = new URLSearchParams(window.location.search).get("occasion")?.trim();
+    if (!fromLink) return;
+    queueMicrotask(() => setOccasion((current) => current || fromLink.slice(0, 200)));
+  }, []);
+
   const [tree, setTree] = useState<InquiryTreeNode[] | null>(null);
   const [treeLoading, setTreeLoading] = useState(true);
   const [treeError, setTreeError] = useState<string | null>(null);
