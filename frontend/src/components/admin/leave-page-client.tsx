@@ -54,8 +54,31 @@ const STATUS_COLOR: Record<LeaveStatus, string> = {
 };
 
 function todayIso(): string {
+  return offsetIso(0);
+}
+
+// The date `days` from today (negative for the past), as yyyy-mm-dd.
+function offsetIso(days: number): string {
   const now = new Date();
-  return isoDate(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  return isoDate(day.getFullYear(), day.getMonth(), day.getDate());
+}
+
+// "Thu 10 Dec 2026", for the summary under the date fields.
+function longDate(value: string): string {
+  return new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+// Calendar days from start to end, inclusive. The backend's count (which
+// leaves out Sundays and company holidays) is what the table shows.
+function calendarDays(start: string, end: string): number {
+  const ms = new Date(`${end}T00:00:00`).getTime() - new Date(`${start}T00:00:00`).getTime();
+  return Math.round(ms / 86_400_000) + 1;
 }
 
 function daysLabel(days: number): string {
@@ -104,14 +127,18 @@ export function LeavePageClient() {
 
       <TodayStrip />
 
-      {tab === "mine" && <MyLeaveTab canApply={access?.canApply ?? true} />}
-      {tab === "calendar" && (
-        <TeamCalendarTab
-          canApprove={access?.canApprove ?? false}
-          canManageHolidays={access?.canManageHolidays ?? false}
-        />
-      )}
-      {tab === "requests" && access?.canApprove && <RequestsTab />}
+      {/* .flowPage: the whole page scrolls, instead of squeezing the table
+          under the apply form down to a row. */}
+      <div className={styles.flowPage}>
+        {tab === "mine" && <MyLeaveTab canApply={access?.canApply ?? true} />}
+        {tab === "calendar" && (
+          <TeamCalendarTab
+            canApprove={access?.canApprove ?? false}
+            canManageHolidays={access?.canManageHolidays ?? false}
+          />
+        )}
+        {tab === "requests" && access?.canApprove && <RequestsTab />}
+      </div>
     </>
   );
 }
@@ -211,7 +238,38 @@ function MyLeaveTab({ canApply }: { canApply: boolean }) {
     queueMicrotask(() => void load());
   }, [load]);
 
-  const singleDay = startDate === endDate;
+  // "One day" shows a single date field; "Several days" shows first and last.
+  const [multiDay, setMultiDay] = useState(false);
+  // Half day only exists in "One day" mode, where its checkbox is shown.
+  const isHalfDay = !multiDay && halfDay;
+
+  function pickSingleDay(value: string) {
+    setStartDate(value);
+    setEndDate(value);
+  }
+
+  function switchMode(several: boolean) {
+    setMultiDay(several);
+    if (several) {
+      // Start the range one day long; the person then moves the last day.
+      if (endDate < startDate) setEndDate(startDate);
+    } else {
+      setEndDate(startDate);
+    }
+  }
+
+  const quickPicks = [
+    { label: "Yesterday", value: offsetIso(-1) },
+    { label: "Today", value: offsetIso(0) },
+    { label: "Tomorrow", value: offsetIso(1) },
+  ];
+
+  const summary =
+    startDate && endDate && endDate >= startDate
+      ? startDate === endDate
+        ? `${longDate(startDate)}${isHalfDay ? " · half day" : " · 1 day"}`
+        : `${longDate(startDate)} → ${longDate(endDate)} · ${calendarDays(startDate, endDate)} calendar days`
+      : null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -225,7 +283,7 @@ function MyLeaveTab({ canApply }: { canApply: boolean }) {
         leaveType,
         startDate,
         endDate,
-        halfDay: singleDay && halfDay,
+        halfDay: isHalfDay,
         reason,
       });
       setLeaves((previous) => [leave, ...previous]);
@@ -278,49 +336,111 @@ function MyLeaveTab({ canApply }: { canApply: boolean }) {
             </select>
           </div>
           <div>
-            <span className={styles.formLabel}>Half day</span>
-            <label className={styles.sectionChecklistItem}>
-              <input
-                type="checkbox"
-                checked={singleDay && halfDay}
-                disabled={!singleDay || saving}
-                onChange={(event) => setHalfDay(event.target.checked)}
-                className={styles.selectCheckbox}
-              />
-              <span>{singleDay ? "Only half of this day" : "Only for a single day"}</span>
-            </label>
+            <span className={styles.formLabel}>How long</span>
+            <div className={`${styles.viewToggle} ${styles.leaveDateMode}`} role="radiogroup" aria-label="How long">
+              {[
+                { several: false, label: "One day" },
+                { several: true, label: "Several days" },
+              ].map((option) => (
+                <button
+                  key={option.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={multiDay === option.several}
+                  onClick={() => switchMode(option.several)}
+                  disabled={saving}
+                  className={`${styles.viewToggleButton} ${multiDay === option.several ? styles.viewToggleButtonActive : ""}`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <div>
-            <label htmlFor="leaveStart" className={styles.formLabel}>
-              First day<span className={styles.requiredMark}>*</span>
-            </label>
-            <input
-              id="leaveStart"
-              type="date"
-              value={startDate}
-              onChange={(event) => {
-                const next = event.target.value;
-                setStartDate(next);
-                if (next && (!endDate || endDate < next)) setEndDate(next);
-              }}
-              className={styles.formInput}
-              disabled={saving}
-            />
-          </div>
-          <div>
-            <label htmlFor="leaveEnd" className={styles.formLabel}>
-              Last day<span className={styles.requiredMark}>*</span>
-            </label>
-            <input
-              id="leaveEnd"
-              type="date"
-              value={endDate}
-              min={startDate}
-              onChange={(event) => setEndDate(event.target.value)}
-              className={styles.formInput}
-              disabled={saving}
-            />
-          </div>
+
+          {multiDay ? (
+            <>
+              <div>
+                <label htmlFor="leaveStart" className={styles.formLabel}>
+                  First day<span className={styles.requiredMark}>*</span>
+                </label>
+                <input
+                  id="leaveStart"
+                  type="date"
+                  value={startDate}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setStartDate(next);
+                    if (next && (!endDate || endDate < next)) setEndDate(next);
+                  }}
+                  className={styles.formInput}
+                  disabled={saving}
+                />
+              </div>
+              <div>
+                <label htmlFor="leaveEnd" className={styles.formLabel}>
+                  Last day<span className={styles.requiredMark}>*</span>
+                </label>
+                <input
+                  id="leaveEnd"
+                  type="date"
+                  value={endDate}
+                  min={startDate}
+                  onChange={(event) => setEndDate(event.target.value)}
+                  className={styles.formInput}
+                  disabled={saving}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="leaveDay" className={styles.formLabel}>
+                  Day<span className={styles.requiredMark}>*</span>
+                </label>
+                <input
+                  id="leaveDay"
+                  type="date"
+                  value={startDate}
+                  onChange={(event) => pickSingleDay(event.target.value)}
+                  className={styles.formInput}
+                  disabled={saving}
+                />
+                <div className={styles.leaveQuickPicks}>
+                  {quickPicks.map((pick) => (
+                    <button
+                      key={pick.label}
+                      type="button"
+                      onClick={() => pickSingleDay(pick.value)}
+                      disabled={saving}
+                      aria-pressed={startDate === pick.value}
+                      className={`${styles.leaveQuickPick} ${startDate === pick.value ? styles.leaveQuickPickActive : ""}`}
+                    >
+                      {pick.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className={styles.formLabel}>Half day</span>
+                <label className={styles.sectionChecklistItem}>
+                  <input
+                    type="checkbox"
+                    checked={halfDay}
+                    disabled={saving}
+                    onChange={(event) => setHalfDay(event.target.checked)}
+                    className={styles.selectCheckbox}
+                  />
+                  <span>Only half of this day</span>
+                </label>
+              </div>
+            </>
+          )}
+
+          {summary && (
+            <p className={`${styles.formGridFullSpan} ${styles.leaveSelectionSummary}`} aria-live="polite">
+              {summary}
+            </p>
+          )}
           <div className={styles.formGridFullSpan}>
             <label htmlFor="leaveReason" className={styles.formLabel}>
               Reason (only approvers see it)
@@ -355,6 +475,7 @@ function MyLeaveTab({ canApply }: { canApply: boolean }) {
         <p className={styles.pageSubtext}>Sign in with your own account to apply for leave.</p>
       )}
 
+      <h2 className={`${styles.leaveCalendarTitle} ${styles.leaveHistoryTitle}`}>Your requests</h2>
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <thead>

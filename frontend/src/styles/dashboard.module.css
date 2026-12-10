@@ -441,6 +441,14 @@
   .contentInner > * {
     flex-shrink: 0;
   }
+
+  /* A page with a tall form above its table (Leave) opts out by rendering an
+     element with .flowPage: there, pinning would squeeze the table down to a
+     row or two. The whole page scrolls instead. */
+  .contentInner:has(.flowPage) {
+    display: block;
+    max-height: none;
+  }
 }
 
 /* .viewToggle is display: inline-flex — a pill that hugs its buttons. As a
@@ -6491,6 +6499,56 @@ select.formInput:disabled {
   min-width: 6.5rem;
   font-weight: 600;
   color: #8a5a00;
+}
+
+/* Page-level opt-out of the pinned table (see .contentInner:has(.flowPage)). */
+.flowPage {
+  display: contents;
+}
+
+/* My leave: "One day / Several days" switch and the quick day picks. */
+.leaveDateMode {
+  margin-top: 0;
+}
+
+.leaveQuickPicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.leaveQuickPick {
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--color-charcoal);
+  background-color: var(--color-cream);
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.leaveQuickPick:hover {
+  background-color: color-mix(in srgb, var(--color-border) 18%, transparent);
+}
+
+.leaveQuickPickActive,
+.leaveQuickPickActive:hover {
+  border-color: var(--color-charcoal);
+  background-color: var(--color-charcoal);
+  color: var(--color-cream);
+}
+
+.leaveSelectionSummary {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-charcoal);
+}
+
+.leaveHistoryTitle {
+  margin-top: 2rem;
 }
 
 @media (max-width: 640px) {
