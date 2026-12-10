@@ -24,6 +24,20 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 export PATH="$HOME/.local/bin:$HOME/.local/node/bin:$PATH"
 
+# Portability (Linux VPS and Windows Git Bash). On Windows `python3` is often
+# a Microsoft Store stub that fails, so fall back to `python`; and Windows
+# Python prints \r\n, which would break the string compares below, so strip \r.
+if python3 -c '' >/dev/null 2>&1; then PY=python3; else PY=python; fi
+py() { "$PY" "$@" | tr -d '\r'; }
+# The venv's python, relative to backend/: bin/ on Linux, Scripts/ on Windows.
+venv_py() {
+  if [ ! -x "$ROOT/backend/venv/bin/python" ] && [ -x "$ROOT/backend/venv/Scripts/python.exe" ]; then
+    echo venv/Scripts/python.exe
+  else
+    echo venv/bin/python
+  fi
+}
+
 STAGE="start"; PREV=""; NEW=""; PUSHED=0
 LOG="$ROOT/.git/deploy-last.log"
 : > "$LOG"
@@ -50,7 +64,7 @@ gh_api() {
 
 # Prints "<status> <conclusion>" of the newest Deploy run for a sha, or "none".
 ci_state() {
-  gh_api "actions/workflows/deploy.yml/runs?head_sha=$1&per_page=1" 2>/dev/null | python3 -c '
+  gh_api "actions/workflows/deploy.yml/runs?head_sha=$1&per_page=1" 2>/dev/null | py -c '
 import json, sys
 try:
     runs = json.load(sys.stdin).get("workflow_runs", [])
@@ -62,7 +76,7 @@ print(r.get("status"), r.get("conclusion")) if r else print("none")'
 
 live_commit() {
   curl -fsS --max-time 10 "$SITE/api/v1/health" 2>/dev/null \
-    | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' 2>/dev/null || true
+    | py -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' 2>/dev/null || true
 }
 
 homepage_up() {
@@ -131,7 +145,11 @@ trap on_error ERR
 step "lock"
 if [ -z "${DEPLOY_REEXEC:-}" ]; then   # a re-exec inherits fd 9, still locked
   exec 9>"$ROOT/.git/deploy.lock"
-  flock -n 9 || { say "❌ another deploy is already running"; exit 1; }
+  if command -v flock >/dev/null 2>&1; then
+    flock -n 9 || { say "❌ another deploy is already running"; exit 1; }
+  else
+    say "   (no flock on this machine: skipping the one-deploy-at-a-time lock)"
+  fi
 fi
 
 step "clean tree"
@@ -160,9 +178,14 @@ fi
 # ---------- 3. install ----------
 step "install backend deps"
 REQ_HASH="$(sha256sum backend/requirements.txt | cut -c1-16)"
-if [ ! -x backend/venv/bin/python ] || [ "$(cat backend/venv/.req-hash 2>/dev/null)" != "$REQ_HASH" ]; then
-  [ -x backend/venv/bin/python ] || quiet uv venv --python 3.11 backend/venv
-  quiet uv pip install --python backend/venv/bin/python -r backend/requirements.txt
+if [ ! -x "backend/$(venv_py)" ] || [ "$(cat backend/venv/.req-hash 2>/dev/null)" != "$REQ_HASH" ]; then
+  if command -v uv >/dev/null 2>&1; then
+    [ -x "backend/$(venv_py)" ] || quiet uv venv --python 3.11 backend/venv
+    quiet uv pip install --python "backend/$(venv_py)" -r backend/requirements.txt
+  else
+    [ -x "backend/$(venv_py)" ] || quiet "$PY" -m venv backend/venv
+    quiet "backend/$(venv_py)" -m pip install -q -r backend/requirements.txt
+  fi
   echo "$REQ_HASH" > backend/venv/.req-hash
 fi
 
@@ -178,7 +201,7 @@ step "backend tests"
 # Settings() requires these two; this clone has (and must have) no .env. The
 # tests never touch a real DB or sign real tokens, so placeholders are enough.
 quiet in_dir backend env MONGODB_URI="mongodb://127.0.0.1:1/test-unused" \
-  JWT_SECRET_KEY="test-only-not-a-secret" venv/bin/python -m pytest -q -x
+  JWT_SECRET_KEY="test-only-not-a-secret" "$(venv_py)" -m pytest -q -x
 
 step "frontend lint"
 quiet in_dir frontend npm run lint
